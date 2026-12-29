@@ -165,6 +165,14 @@ app.whenReady().then(() => {
   if (!gotLock) return;
   if (selfInstall()) { app.exit(0); return; }
   core = new Core(app.getPath('userData'), { notifyPc: notify });
+  // Si fra når appen nettopp er oppdatert
+  const v = app.getVersion();
+  const prev = core.settings._lastVersion;
+  const wasInstalled = !!core.settings._v; // appen har kjørt før, men uten versjonsmerke (1.6.0 og eldre)
+  if ((prev && newer(v, prev)) || (!prev && wasInstalled)) {
+    setTimeout(() => notify('Vask er oppdatert', `Nå på versjon ${v}. Alt kjører som før.`), 3000);
+  }
+  if (core.settings._lastVersion !== v) { core.settings._lastVersion = v; core.saveSettings(); }
   applyTheme();
   applyLoginItem();
 

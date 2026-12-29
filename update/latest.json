@@ -1,6 +1,6 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "asarUrl": "https://raw.githubusercontent.com/sslettene/vask/main/update/app.asar",
-  "sha256": "b41c4f365ab32586fd2f02a7eaebb7b2e41651890f0a94b7ffb2f40e3f11493c",
-  "notes": "Oppdaterer seg selv, full pris per vask og festblink i stua."
+  "sha256": "f97fa54f5aa600162c8eb8c6866049210114bfc1ab7904f8ddc0aa0613067528",
+  "notes": "Testoppdatering: Vask sier nå fra når den har oppdatert seg."
 }

@@ -5,6 +5,8 @@ const http = require('http');
 const { buildScript } = require('../src/plugscript');
 const dev = require('../src/devices');
 
+const isAlert = (c) => /ntfy/.test(c.url) && c.method === 'POST' && JSON.parse(c.body).topic === 'vask-test';
+const isStatus = (c) => /ntfy/.test(c.url) && c.method === 'POST' && JSON.parse(c.body).topic === 'vask-test-status';
 (async () => {
   const cfg = { ntfyTopic: 'vask-test', ntfyServer: 'https://ntfy.sh', phone: true, hue: true, hueIp: '1.2.3.4', hueKey: 'K',
     hueLights: ['a', 'b'], hueNums: ['3', '5'], hueV1: true, startW: 15, startSec: 30, doneW: 5, doneMin: 3, nag: true, nagMin: 30, maxNags: 2 };
@@ -20,7 +22,8 @@ const dev = require('../src/devices');
       call: (m, p, cb) => {
         calls.push(p);
         let res = { code: 200, body: '{}' };
-        if (/ntfy/.test(p.url) && sandbox.failNtfy > 0) { sandbox.failNtfy--; res = { code: 400, body: 'bad' }; }
+        if (/ntfy/.test(p.url) && p.method === 'POST' && JSON.parse(p.body).topic === 'vask-test' && sandbox.failNtfy > 0) { sandbox.failNtfy--; res = { code: 400, body: 'bad' }; }
+        if (/ntfy.*json\?poll/.test(p.url)) res = { code: 200, body: sandbox.ackWaiting ? '{"event":"message","message":"ACK-VASK"}\n' : '' };
         const v1 = p.url.match(/\/api\/K\/lights\/(\d+)(\/state)?$/);
         if (v1 && p.method === 'GET') res.body = JSON.stringify({ state: v1[1] === '3' ? { on: true, bri: 100, colormode: 'ct', ct: 366, xy: [0.45, 0.41] } : { on: false, bri: 200, colormode: 'xy', xy: [0.3, 0.3] } });
         const mm = p.url.match(/light\/(\w+)$/);
@@ -45,7 +48,12 @@ const dev = require('../src/devices');
   await run(2, 10);
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'done');
-  const pushes = calls.filter((c) => /ntfy/.test(c.url));
+  const pushes = calls.filter(isAlert);
+  const statuses = calls.filter(isStatus).map((c) => JSON.parse(c.body).message);
+  assert.deepEqual(statuses, ['plug running', 'plug done ' + Math.round(JSON.parse(vm.runInContext('status()', sandbox)).up >= 0 ? statuses[1].split(' ')[2] : 0)]);
+  assert.match(statuses[1], /^plug done 2\d$/);
+  assert.equal(JSON.parse(pushes[0].body).priority, 4);
+  assert.equal(JSON.parse(calls.filter(isStatus)[0].body).priority, 1);
   assert.equal(pushes.length, 1);
   const msg = JSON.parse(pushes[0].body);
   assert.equal(msg.topic, 'vask-test'); assert.equal(msg.title, 'Vasken er ferdig');
@@ -68,16 +76,22 @@ const dev = require('../src/devices');
   console.log('  festblink:', puts.length - 2, 'fargeskift,', colors.size, 'farger');
   // mas
   await run(1, 30 * 60); await new Promise((r) => setTimeout(r, 3500));
-  assert.equal(calls.filter((c) => /ntfy/.test(c.url)).length, 2);
+  assert.equal(calls.filter(isAlert).length, 2);
+  // «Tatt ut» fra telefonen: pluggen ser det innen ett minutt
+  sandbox.ackWaiting = true;
+  await run(1, 65); await new Promise((r) => setTimeout(r, 100));
+  assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'idle', 'ack fra telefon');
+  assert.equal(calls.filter(isStatus).pop().body.includes('plug idle'), true);
+  sandbox.ackWaiting = false;
   assert.equal(vm.runInContext('ack()', sandbox), 'idle');
   await run(1, 60 * 60);
-  assert.equal(calls.filter((c) => /ntfy/.test(c.url)).length, 2, 'ingen mas etter kvittering');
+  assert.equal(calls.filter(isAlert).length, 2, 'ingen mas etter kvittering');
   vm.runInContext('testAlert()', sandbox); await new Promise((r) => setTimeout(r, 3500));
-  assert.equal(calls.filter((c) => /ntfy/.test(c.url)).length, 3);
+  assert.equal(calls.filter(isAlert).length, 3);
   // ntfy feiler to ganger, tredje forsøk går gjennom
-  sandbox.failNtfy = 2; const before = calls.filter((c) => /ntfy/.test(c.url)).length;
+  sandbox.failNtfy = 2; const before = calls.filter(isAlert).length;
   vm.runInContext('testAlert()', sandbox); await new Promise((r) => setTimeout(r, 3500));
-  assert.equal(calls.filter((c) => /ntfy/.test(c.url)).length - before, 3, 'prøver på nytt');
+  assert.equal(calls.filter(isAlert).length - before, 3, 'prøver på nytt');
   const ps = JSON.parse(vm.runInContext('status()', sandbox)).phone;
   assert.equal(ps.ok, true); assert.equal(ps.tries, 3);
   console.log('OK pluggprogram:', msg.message, '| Hue-kall:', calls.filter((c) => /light/.test(c.url)).length);

@@ -223,7 +223,29 @@ async function sendPhone(server, topic, title, message, { priority = 4, tags = [
   if (r.status >= 300) throw new Error(`ntfy svarte ${r.status}`);
 }
 
-module.exports = { request, readShellyPower, huePair, hueRooms, hueLights, hueBlink, hueBlinkV1, hueV1Works, v1Number, blinkSteps, blinkStepMs, PARTY, sendPhone, sleep };
+// Stille statusmelding til telefonsiden (egen kanal, laveste prioritet, gir ingen varsel)
+async function sendStatus(server, topic, obj) {
+  const base = (server || 'https://ntfy.sh').replace(/\/+$/, '');
+  const r = await request(`${base}/`, { method: 'POST', body: { topic: `${topic}-status`, message: JSON.stringify(obj), priority: 1 }, timeout: 8000 });
+  if (r.status >= 300) throw new Error(`ntfy svarte ${r.status}`);
+}
+
+// Har noen trykket «tatt ut» på telefonen etter tidspunktet since (ms)?
+async function ackSince(server, topic, sinceMs) {
+  const base = (server || 'https://ntfy.sh').replace(/\/+$/, '');
+  const r = await request(`${base}/${topic}-status/json?poll=1&since=${Math.floor(sinceMs / 1000)}`, { timeout: 8000 });
+  if (r.status !== 200) return false;
+  return r.text.split('\n').some((line) => { try { const m = JSON.parse(line); return m.message === 'ACK-VASK' && m.time * 1000 >= sinceMs; } catch (_) { return false; } });
+}
+
+// Send en lenke til telefonen som et varsel man kan trykke på
+async function sendLink(server, topic, title, message, url) {
+  const base = (server || 'https://ntfy.sh').replace(/\/+$/, '');
+  const r = await request(`${base}/`, { method: 'POST', body: { topic, title, message, click: url, priority: 3, tags: ['iphone'] }, timeout: 8000 });
+  if (r.status >= 300) throw new Error(`ntfy svarte ${r.status}`);
+}
+
+module.exports = { sendStatus, ackSince, sendLink, request, readShellyPower, huePair, hueRooms, hueLights, hueBlink, hueBlinkV1, hueV1Works, v1Number, blinkSteps, blinkStepMs, PARTY, sendPhone, sleep };
 
 // ---------- Program på pluggen (Shelly script) ----------
 async function shellyRpc(ip, method, params = {}) {

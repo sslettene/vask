@@ -235,6 +235,13 @@ class Core extends EventEmitter {
     }
     this.monitor.sample(p, t);
     const m = this.monitor;
+    if (m.state === 'running' && (!this.lastStatusAt || t - this.lastStatusAt >= 5 * 60000)) this.postStatus();
+    if (m.state === 'done' && m.finishedAt && (!this.lastAckCheck || t - this.lastAckCheck >= 30000)) {
+      this.lastAckCheck = t;
+      dev.ackSince(this.settings.ntfyServer, this.settings.ntfyTopic, m.finishedAt)
+        .then((yes) => { if (yes && this.monitor.state === 'done') this.acknowledge(); })
+        .catch(() => {});
+    }
     if (m.state === 'running' && p !== null && m.startedAt) {
       const i = Math.floor((t - m.startedAt) / 30000);
       if (i >= 0 && i < 1440) {
@@ -245,6 +252,29 @@ class Core extends EventEmitter {
       }
     }
     this.emitState();
+  }
+
+  // ---- Telefonsiden ----
+  phoneLink() { return `https://sslettene.github.io/vask/#${this.settings.ntfyTopic}`; }
+
+  async sendPhoneLink() {
+    try {
+      await dev.sendLink(this.settings.ntfyServer, this.settings.ntfyTopic, 'Vask på telefonen', 'Trykk for å åpne. Legg den så til på Hjem-skjermen.', this.phoneLink());
+      return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }
+
+  postStatus(extra = {}) {
+    const s = this.settings;
+    if (!s.ntfyTopic) return;
+    const m = this.monitor;
+    const est = this.estimateNow();
+    const body = { src: 'pc', state: m.state, startedAt: m.startedAt || undefined, finishedAt: m.finishedAt || undefined,
+      program: this.curProgram || (est && est.program) || undefined, spin: this.curSpin || undefined,
+      estTotal: est ? est.totalMin : undefined, guessed: est ? est.basis === 'gjettet' : undefined,
+      power: m.state === 'running' && this.power !== null ? Math.round(this.power) : undefined, ...extra };
+    this.lastStatusAt = this.now();
+    dev.sendStatus(s.ntfyServer, s.ntfyTopic, body).catch((e) => this.emit('log', 'Status: ' + e.message));
   }
 
   saveWash() {
@@ -265,6 +295,7 @@ class Core extends EventEmitter {
       this.writeJson('history.json', this.history);
       if (st === 'done') this.saveWash();
     }
+    if (st === 'running') this.postStatus();
     this.emitState();
   }
 
@@ -293,6 +324,8 @@ class Core extends EventEmitter {
     }
     if (ev.type === 'acknowledged') { this.curProfile = []; this.curProgram = null; this.curSpin = null; }
     this.saveWash();
+    if (ev.type === 'finished') this.postStatus({ dur: ev.wash.durationMin, kr: ev.wash.cost.total, program: ev.wash.program || ev.wash.guess || undefined });
+    else if (ev.type !== 'nag') this.postStatus();
     this.emitState();
     this.emit('wash', ev);
   }
@@ -428,6 +461,7 @@ class Core extends EventEmitter {
       lastProgram: this.history.length ? (this.history[0].program || this.history[0].guess || null) : null,
       programs: { common: COMMON.map((p) => p[0]), other: OTHER.map((p) => p[0]) },
       settings: this.settings,
+      phoneLink: this.phoneLink(),
       now: this.now(),
     };
   }

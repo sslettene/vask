@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('vask', {
   testPhone: () => ipcRenderer.invoke('test-phone'),
   testPc: () => ipcRenderer.invoke('test-pc'),
   testPlug: () => ipcRenderer.invoke('test-plug'),
+  sendPhoneLink: () => ipcRenderer.invoke('send-phone-link'),
   plugStatus: () => ipcRenderer.invoke('plug-status'),
   syncPlug: () => ipcRenderer.invoke('sync-plug'),
   copy: (text) => ipcRenderer.invoke('copy', text),

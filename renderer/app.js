@@ -338,6 +338,11 @@ async function init() {
     const r = await vask.testBlink();
     msg($('hue-msg'), r.ok ? 'Blinket du så det?' : r.error, r.ok ? 'good' : 'err');
   });
+  $('send-link').addEventListener('click', async () => {
+    msg($('link-msg'), 'Sender …');
+    const r = await vask.sendPhoneLink();
+    msg($('link-msg'), r.ok ? 'Sendt! Se etter varselet «Vask på telefonen».' : `Feilet: ${r.error}`, r.ok ? 'good' : 'err');
+  });
   $('copy-topic').addEventListener('click', async () => { await vask.copy(state.settings.ntfyTopic); msg($('phone-msg'), 'Kopiert', 'good'); });
   $('phone-test').addEventListener('click', async () => {
     msg($('phone-msg'), 'Sender …');

@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 
 const SCRIPT_NAME = 'vask';
-const SCRIPT_VERSION = 5;
+const SCRIPT_VERSION = 6;
 const { PARTY, blinkSteps, blinkStepMs } = require('./devices');
 
 // Tekstene i varslene
@@ -40,6 +40,7 @@ function buildScript(cfg) {
     startW: Number(cfg.startW), startSec: Number(cfg.startSec),
     doneW: Number(cfg.doneW), doneMin: Number(cfg.doneMin),
     nag: !!cfg.nag, nagMin: Number(cfg.nagMin), maxNags: Number(cfg.maxNags),
+    sTopic: cfg.ntfyTopic ? cfg.ntfyTopic + '-status' : '',
     tDone: asc(TEXT.doneTitle),
     mDone: asc(TEXT.doneBody),
     tNag: asc(TEXT.nagTitle),
@@ -230,6 +231,22 @@ function alertDone() {
   phone(CFG.tDone, CFG.mDone, blink);
 }
 
+// Stille statusmeldinger til telefonsiden: "plug running", "plug done 88", "plug idle"
+function pushStatus(text) {
+  if (!CFG.sTopic) return;
+  var body = '{"topic":"' + CFG.sTopic + '","message":"' + text + '","priority":1}';
+  Shelly.call("HTTP.Request", { method: "POST", url: CFG.ntfy + "/", body: body, headers: { "Content-Type": "application/json" }, timeout: 15 }, function () {});
+}
+
+// Mens vasken er ferdig: se etter "tatt ut" fra telefonen hvert minutt
+var ackTicks = 0;
+function pollAck() {
+  if (!CFG.sTopic) return;
+  Shelly.call("HTTP.Request", { method: "GET", url: CFG.ntfy + "/" + CFG.sTopic + "/json?poll=1&since=2m", timeout: 15 }, function (res, err) {
+    if (err === 0 && res && res.code === 200 && res.body && res.body.indexOf('"message":"ACK-VASK"') >= 0) ack();
+  });
+}
+
 function tick() {
   var p = power();
   if (p === null) return;
@@ -239,6 +256,7 @@ function tick() {
       if (!st.highSince) st.highSince = t;
       if (t - st.highSince >= CFG.startSec) {
         st.state = "running"; st.started = st.highSince; st.highSince = 0; st.lowSince = 0; st.nags = 0;
+        pushStatus("plug running");
       }
     } else { st.highSince = 0; }
   } else if (st.state === "running") {
@@ -247,8 +265,13 @@ function tick() {
       if (t - st.lowSince >= CFG.doneMin * 60) {
         st.state = "done"; st.finished = st.lowSince; st.lowSince = 0; st.lastAlert = t;
         alertDone();
+        pushStatus("plug done " + Math.round((st.finished - st.started) / 60));
       }
     } else { st.lowSince = 0; }
+  }
+  if (st.state === "done") {
+    ackTicks++;
+    if (ackTicks >= 12) { ackTicks = 0; pollAck(); }
   }
   if (st.state === "done" && CFG.nag && st.nags < CFG.maxNags && t - st.lastAlert >= CFG.nagMin * 60) {
     st.nags++; st.lastAlert = t;
@@ -257,7 +280,7 @@ function tick() {
 }
 
 // Kalles fra PC-appen
-function ack() { if (st.state === "done") { st.state = "idle"; st.nags = 0; } return st.state; }
+function ack() { if (st.state === "done") { st.state = "idle"; st.nags = 0; pushStatus("plug idle"); } return st.state; }
 function testAlert() { phone(CFG.tTest, CFG.mTest, blink); return "ok"; }
 function status() { return JSON.stringify({ v: CFG.v, state: st.state, up: now(), phone: st.phone }); }
 

@@ -12,6 +12,7 @@ Windows-app (Electron) som sier fra når vaskemaskinen er ferdig. Laget som jule
 - `src/prices.js` – priser for Vennesla (Norgespris, Glitre Nett dag/natt, vann og avløp). Legg til en ny linje i `TARIFFS` når prisene endres
 - `src/updater.js` – sjekker `update/latest.json` på GitHub, laster ned ny `app.asar`, bytter den ut usynlig og starter appen igjen
 - `renderer/` – skjermbildet (HTML/CSS/JS, mørk og lys modus)
+- `docs/` – telefonsiden (GitHub Pages: sslettene.github.io/vask/#<ntfy-emne>). Leser stille statusmeldinger fra `<emne>-status` på ntfy: pluggen sender «plug running / plug done N / plug idle», PC-en JSON med tid igjen og program. «Klærne er tatt ut» sendes som ACK-VASK, og både pluggen og PC-en lytter etter den
 
 ## Viktige regler
 - Programmet på pluggen (`plugscript.js`) må være **gammeldags JavaScript** (var, function, ingen pilfunksjoner, ingen template literals inne i skriptet) og **bare ASCII**. Norske tegn i varsler skrives via `asc()`. Testen `test/plug.js` sjekker dette

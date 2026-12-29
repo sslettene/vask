@@ -81,7 +81,13 @@ const { Core } = require('../src/core');
     v1puts.push({ n: m[1], body: JSON.parse(body), t: Date.now() }); res.end('[]');
   }); }).listen(0);
   const pushes = [];
-  const ntfy = http.createServer((req, res) => { let b = ''; req.setEncoding('utf8'); req.on('data', (c) => b += c); req.on('end', () => { pushes.push(JSON.parse(b)); res.end('{}'); }); }).listen(0);
+  const statuses = []; let ackWaiting = false;
+  const ntfy = http.createServer((req, res) => { let b = ''; req.setEncoding('utf8'); req.on('data', (c) => b += c); req.on('end', () => {
+    if (req.method === 'GET') return res.end(ackWaiting ? JSON.stringify({ event: 'message', time: Math.floor(Date.now() / 1000) + 10 ** 6, message: 'ACK-VASK' }) + '\n' : '');
+    const m = JSON.parse(b);
+    if (m.topic.endsWith('-status')) statuses.push(JSON.parse(m.message)); else pushes.push(m);
+    res.end('{}');
+  }); }).listen(0);
   await new Promise((r) => setTimeout(r, 100));
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vask-'));
@@ -119,7 +125,18 @@ const { Core } = require('../src/core');
   assert.ok(c.power > 0 && c.grid > 0 && c.water > 0 && c.soap === 3, 'kostnad delt opp');
   assert.equal(c.total, Math.round((c.power + c.grid + c.water + c.soap) * 100) / 100);
   assert.equal(st.stats.month.count, 1); assert.ok(st.stats.avg.kr > 3);
-  core.acknowledge(); assert.equal(core.getState().state, 'idle');
+  assert.ok(statuses.some((x) => x.state === 'running' && x.startedAt), 'status: går');
+  const doneStatus = statuses.find((x) => x.state === 'done');
+  assert.ok(doneStatus && doneStatus.dur > 0 && doneStatus.kr > 0, 'status: ferdig med tid og pris');
+  // «Tatt ut» fra telefonen
+  ackWaiting = true; clock += 31000; shellyW = 1;
+  await core.poll(); core.timers.clearTimeout(core.pollTimer);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(core.getState().state, 'idle', 'ack fra telefon');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(statuses[statuses.length - 1].state, 'idle');
+  ackWaiting = false;
+  assert.match(core.getState().phoneLink, /^https:\/\/sslettene\.github\.io\/vask\/#vask-/);
 
   // Plugg borte
   shelly.close(); await new Promise((r) => setTimeout(r, 50));

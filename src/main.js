@@ -204,6 +204,7 @@ app.whenReady().then(() => {
   ipcMain.handle('test-blink', () => core.testBlink());
   ipcMain.handle('test-phone', () => core.testPhone());
   ipcMain.handle('test-plug', () => core.testPlug());
+  ipcMain.handle('send-phone-link', () => core.sendPhoneLink());
   ipcMain.handle('plug-status', () => core.plugStatus());
   ipcMain.handle('sync-plug', () => core.syncScript(true));
   ipcMain.handle('test-pc', () => { notify('Test fra Vask', 'Husk tøy i maskin'); return { ok: true }; });

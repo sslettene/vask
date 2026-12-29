@@ -1,6 +1,6 @@
 {
-  "version": "1.7.1",
+  "version": "1.8.0",
   "asarUrl": "https://raw.githubusercontent.com/sslettene/vask/main/update/app.asar",
-  "sha256": "a2c6a68b95ad78d371494ffbe796327bab3dd3d242d1a2bae21e5c78e10f72ce",
-  "notes": "Velg sentrifugering sammen med programmet."
+  "sha256": "8688cdfbaab0b23f376bd6df6ff9e2ba15d61fe9fe138251444cd8a88dc094d9",
+  "notes": "Vask på telefonen: se vasken og trykk «tatt ut» fra mobilen."
 }

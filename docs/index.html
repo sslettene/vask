@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vask</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vask">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#EEF2F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1513" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face { font-family: 'Inter'; font-weight: 400; src: url('fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; src: url('fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; src: url('fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 500; src: url('fonts/space-grotesk-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 700; src: url('fonts/space-grotesk-latin-700-normal.woff2') format('woff2'); }
+:root {
+  --bg: #EEF2F0; --card: #FFFFFF; --border: #D5DEDB; --text: #14211F; --muted: #4A5B57; --sub: #33433F;
+  --soft: #F4F7F6; --accent: #0F5F57; --on-accent: #FFFFFF; --accent-text: #0F5F57; --done: #9A4A0B; --bad: #B42318;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0E1513; --card: #17211F; --border: #2A3734; --text: #E8EEEC; --muted: #9DB0AB; --sub: #C2CFCB;
+    --soft: #1F2B28; --accent: #4CC2AF; --on-accent: #062420; --accent-text: #6FD3C2; --done: #F0A35A; --bad: #F87171;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; align-items: center; gap: 12px; }
+.logo { width: 40px; height: 40px; border-radius: 11px; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
+h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacing: -0.01em; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 22px; padding: 26px 22px; display: flex; flex-direction: column; gap: 10px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.eyebrow.running { color: var(--accent-text); } .eyebrow.done { color: var(--done); }
+.big { margin: 0; font: 700 44px/1.02 'Space Grotesk', Inter, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sub { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
+.progress { height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; margin-top: 6px; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent-text); border-radius: 5px; transition: width 1s; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chip { padding: 6px 12px; border-radius: 999px; background: var(--soft); font-size: 14px; color: var(--sub); }
+.btn { width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: 600 17px Inter, sans-serif; cursor: pointer; }
+.btn:active { transform: scale(0.99); }
+.btn:disabled { opacity: 0.6; }
+.btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.foot { text-align: center; font-size: 13px; color: var(--muted); }
+.foot.err { color: var(--bad); }
+[hidden] { display: none !important; }
+.help { font-size: 16px; line-height: 1.5; color: var(--sub); }
+.help ol { padding-left: 20px; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13" r="4.5"/><path d="M8 6.5h1.5M12 6.5h4"/></svg>
+    </div>
+    <h1>Vask</h1>
+  </header>
+
+  <section class="card" id="status" aria-live="polite">
+    <span class="eyebrow" id="eyebrow">Henter …</span>
+    <p class="big" id="big">&nbsp;</p>
+    <p class="sub" id="sub"></p>
+    <div class="progress" id="progress" hidden aria-hidden="true"><span id="fill"></span></div>
+    <div class="chips" id="chips"></div>
+    <button class="btn" id="ack" type="button" hidden>Klærne er tatt ut</button>
+  </section>
+
+  <section class="card help" id="setup" hidden>
+    <strong>Denne lenken mangler koden deres</strong>
+    <ol>
+      <li>Åpne Vask på PC-en og trykk tannhjulet</li>
+      <li>Trykk «Send Vask til telefonen» under Telefon og klokke</li>
+      <li>Åpne varselet på telefonen, og velg Del → Legg til på Hjem-skjerm</li>
+    </ol>
+  </section>
+
+  <p class="foot" id="foot"></p>
+</main>
+
+<script>
+'use strict';
+const NTFY = 'https://ntfy.sh';
+const $ = (id) => document.getElementById(id);
+
+// Koden (ntfy-emnet) ligger etter # i lenken, og huskes på telefonen
+let topic = decodeURIComponent(location.hash.slice(1)).trim();
+try {
+  if (/^vask-[a-z0-9-]+$/.test(topic)) localStorage.setItem('vask-topic', topic);
+  else topic = localStorage.getItem('vask-topic') || '';
+} catch (_) { /* privat modus */ }
+if (!/^vask-[a-z0-9-]+$/.test(topic)) topic = '';
+
+let view = { state: 'unknown' };
+let lastOk = 0;
+let failed = false;
+
+const fmtTime = (t) => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+function fmtDur(min) {
+  min = Math.max(0, Math.round(min));
+  const h = Math.floor(min / 60), m = min % 60;
+  return h === 0 ? `${m} min` : `${h} t ${String(m).padStart(2, '0')} min`;
+}
+const fmtKr = (kr) => kr.toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kr';
+
+// Bygger opp hvordan vasken står ut fra meldingene, eldste først
+function reduce(msgs) {
+  let v = { state: 'idle' };
+  for (const m of msgs) {
+    const at = m.time * 1000;
+    const text = m.message || '';
+    if (text === 'ACK-VASK') { if (v.state === 'done') v = { state: 'idle', last: v }; continue; }
+    if (text.startsWith('plug ')) {
+      const [, st, dur] = text.split(' ');
+      if (st === 'running' && v.state !== 'running') v = { state: 'running', startedAt: at - 30000 };
+      else if (st === 'done' && v.state !== 'done') v = { ...v, state: 'done', finishedAt: at - 3 * 60000, dur: Number(dur) || v.dur, startedAt: v.startedAt || at - Number(dur) * 60000 };
+      else if (st === 'idle' && v.state === 'done') v = { state: 'idle', last: v };
+      continue;
+    }
+    let o; try { o = JSON.parse(text); } catch (_) { continue; }
+    if (o.src !== 'pc') continue;
+    if (o.state === 'running') v = { ...(v.state === 'running' ? v : {}), state: 'running', startedAt: o.startedAt || v.startedAt || at, estTotal: o.estTotal, program: o.program, spin: o.spin, guessed: o.guessed, power: o.power };
+    else if (o.state === 'done') v = { ...v, state: 'done', startedAt: o.startedAt || v.startedAt, finishedAt: o.finishedAt || v.finishedAt || at, dur: o.dur || v.dur, kr: o.kr, program: o.program || v.program };
+    else if (o.state === 'idle' && v.state === 'done') v = { state: 'idle', last: v };
+  }
+  // En vask som har «gått» i over 6 timer er ikke ekte lenger
+  if (v.state === 'running' && Date.now() - v.startedAt > 6 * 3600 * 1000) v = { state: 'idle' };
+  return v;
+}
+
+async function load() {
+  if (!topic) return;
+  try {
+    const r = await fetch(`${NTFY}/${topic}-status/json?poll=1&since=12h`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const text = await r.text();
+    const msgs = text.split('\n').map((l) => { try { return JSON.parse(l); } catch (_) { return null; } })
+      .filter((m) => m && m.event === 'message').sort((a, b) => a.time - b.time);
+    view = reduce(msgs);
+    lastOk = Date.now(); failed = false;
+  } catch (_) {
+    failed = true;
+  }
+  render();
+}
+
+function chips(list) {
+  const box = $('chips'); box.replaceChildren();
+  for (const t of list.filter(Boolean)) { const c = document.createElement('span'); c.className = 'chip'; c.textContent = t; box.append(c); }
+}
+
+function render() {
+  if (!topic) { $('status').hidden = true; $('setup').hidden = false; $('foot').textContent = ''; return; }
+  const v = view, now = Date.now();
+  const eb = $('eyebrow'), big = $('big'), sub = $('sub');
+  $('progress').hidden = true; $('ack').hidden = true;
+  if (v.state === 'running') {
+    eb.textContent = 'Vasken går'; eb.className = 'eyebrow running';
+    const elapsed = (now - v.startedAt) / 60000;
+    if (v.estTotal) {
+      const left = v.estTotal - elapsed;
+      big.textContent = left >= 2 ? `ca. ${fmtDur(left)} igjen` : 'Snart ferdig';
+      sub.textContent = `Startet ${fmtTime(v.startedAt)}, ferdig ca. ${fmtTime(v.startedAt + v.estTotal * 60000)}.`;
+      $('progress').hidden = false;
+      $('fill').style.width = `${Math.min(100, (elapsed / v.estTotal) * 100)}%`;
+    } else {
+      big.textContent = `Har gått ${fmtDur(elapsed)}`;
+      sub.textContent = `Startet ${fmtTime(v.startedAt)}. Tid igjen vises når Vask på PC-en er på.`;
+    }
+    chips([v.program ? (v.guessed ? `Ser ut som ${v.program}` : v.program) : null, v.spin ? `Sentrifugering ${v.spin}` : null]);
+  } else if (v.state === 'done') {
+    eb.textContent = 'Ferdig'; eb.className = 'eyebrow done';
+    big.textContent = 'Husk tøy i maskin';
+    const parts = [`Ferdig ${fmtTime(v.finishedAt)}`];
+    if (v.dur) parts.push(`tok ${fmtDur(v.dur)}`);
+    sub.textContent = parts.join(', ') + '.';
+    chips([v.program, typeof v.kr === 'number' ? fmtKr(v.kr) : null]);
+    $('ack').hidden = false; $('ack').disabled = false;
+  } else {
+    eb.textContent = 'Klar'; eb.className = 'eyebrow';
+    big.textContent = 'Ingen vask nå';
+    const l = v.last;
+    sub.textContent = l && l.finishedAt ? `Siste vask ble ferdig ${fmtTime(l.finishedAt)}.` : 'Siden viser vasken så snart maskinen starter.';
+    chips([]);
+  }
+  const ago = lastOk ? Math.round((now - lastOk) / 1000) : null;
+  $('foot').className = failed ? 'foot err' : 'foot';
+  $('foot').textContent = failed ? 'Får ikke kontakt akkurat nå. Prøver igjen …' : ago === null ? '' : ago < 10 ? 'Oppdatert nå' : `Oppdatert for ${ago < 60 ? ago + ' sek' : Math.round(ago / 60) + ' min'} siden`;
+}
+
+$('ack').addEventListener('click', async () => {
+  const b = $('ack'); b.disabled = true; b.textContent = 'Sender …';
+  try {
+    const r = await fetch(`${NTFY}/`, { method: 'POST', body: JSON.stringify({ topic: `${topic}-status`, message: 'ACK-VASK', priority: 1 }) });
+    if (!r.ok) throw new Error(r.status);
+    view = { state: 'idle', last: view };
+    render();
+  } catch (_) {
+    b.disabled = false; b.textContent = 'Prøv igjen';
+    return;
+  }
+  b.textContent = 'Klærne er tatt ut';
+  setTimeout(load, 1500);
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 15000);
+setInterval(render, 5000);
+render();
+load();
+</script>
+</body>
+</html>

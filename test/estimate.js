@@ -41,3 +41,10 @@ assert.equal(e.basis, 'program-lært'); assert.equal(e.totalMin, 118);
 // 6. Ingen historikk og ikke valgt: ingen gjetning
 assert.equal(estimate({ profile: k40.slice(0, 20), elapsedMin: 10, program: null, history: [] }), null);
 console.log('OK valgt program og tom historikk');
+
+// 7. Sentrifugering: samme program med 900 bruker egne 900-tider når de finnes
+const h2 = [...history, { profile: k40, durationMin: 112, program: 'Kulørt 40', spin: '900' }];
+assert.equal(estimate({ profile: [], elapsedMin: 0, program: 'Kulørt 40', spin: '900', history: h2 }).totalMin, 112);
+assert.equal(estimate({ profile: [], elapsedMin: 0, program: 'Kulørt 40', spin: '1400', history: h2 }).totalMin, 118);
+assert.equal(estimate({ profile: [], elapsedMin: 0, program: 'Kulørt 40', spin: '600', history: h2 }).totalMin, 118, 'faller tilbake til samme program');
+console.log('OK sentrifugering');

@@ -10,7 +10,7 @@ const { WashMonitor } = require('./monitor');
 const dev = require('./devices');
 const { buildScript, scriptHash, SCRIPT_NAME, TEXT } = require('./plugscript');
 const { washCost, tariffAt } = require('./prices');
-const { COMMON, OTHER, estimate } = require('./programs');
+const { COMMON, OTHER, SPINS, estimate } = require('./programs');
 
 function randomTopic() {
   const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -91,6 +91,7 @@ class Core extends EventEmitter {
     const resumed = this.monitor.state !== 'idle';
     this.curProfile = resumed && savedWash && Array.isArray(savedWash.profile) ? savedWash.profile : [];
     this.curProgram = resumed && savedWash ? savedWash.program || null : null;
+    this.curSpin = resumed && savedWash ? savedWash.spin || null : null;
     this.monitor.on('change', (ev) => this.onChange(ev));
     this.monitor.on('online', () => this.emitState());
     this.pollTimer = null;
@@ -247,17 +248,20 @@ class Core extends EventEmitter {
   }
 
   saveWash() {
-    this.writeJson('wash.json', { ...this.monitor.snapshot(), profile: this.curProfile, program: this.curProgram });
+    this.writeJson('wash.json', { ...this.monitor.snapshot(), profile: this.curProfile, program: this.curProgram, spin: this.curSpin });
   }
 
   // Velg eller rett programmet for vasken som går, eller for vasken som nettopp ble ferdig
-  setProgram(name) {
+  setProgram(name, spin) {
     const prog = name || null;
+    const sp = spin && spin !== '1400' ? spin : null;
     const st = this.monitor.state;
-    if (st === 'running') { this.curProgram = prog; this.saveWash(); }
+    if (st === 'running') { this.curProgram = prog; this.curSpin = sp; this.saveWash(); }
     else if (this.history.length && (st === 'done' || this.now() - this.history[0].finishedAt < 6 * 3600 * 1000)) {
       this.curProgram = prog;
+      this.curSpin = sp;
       this.history[0].program = prog;
+      this.history[0].spin = sp;
       this.writeJson('history.json', this.history);
       if (st === 'done') this.saveWash();
     }
@@ -267,16 +271,17 @@ class Core extends EventEmitter {
   estimateNow() {
     const m = this.monitor;
     if (m.state !== 'running' || !m.startedAt) return null;
-    return estimate({ profile: this.curProfile, elapsedMin: (this.now() - m.startedAt) / 60000, program: this.curProgram, history: this.history });
+    return estimate({ profile: this.curProfile, elapsedMin: (this.now() - m.startedAt) / 60000, program: this.curProgram, spin: this.curSpin, history: this.history });
   }
 
   onChange(ev) {
-    if (ev.type === 'started') { this.curProfile = []; this.curProgram = null; }
+    if (ev.type === 'started') { this.curProfile = []; this.curProgram = null; this.curSpin = null; }
     if (ev.type === 'finished') {
       ev.wash.cost = washCost(ev.wash, this.settings); // lagres, så nye priser ikke endrer gamle vasker
       ev.wash.profile = this.curProfile.slice();
       const guessed = estimate({ profile: ev.wash.profile, elapsedMin: ev.wash.durationMin, program: null, history: this.history });
       ev.wash.program = this.curProgram || null;            // det dere har valgt
+      ev.wash.spin = this.curSpin || null;                   // null betyr 1400
       ev.wash.guess = guessed ? guessed.program : null;     // det appen trodde
       this.history.unshift(ev.wash);
       this.history = this.history.slice(0, 2000);
@@ -286,7 +291,7 @@ class Core extends EventEmitter {
     } else if (ev.type === 'nag') {
       this.alert(TEXT.nagTitle, TEXT.nagBody, { blink: true });
     }
-    if (ev.type === 'acknowledged') { this.curProfile = []; this.curProgram = null; }
+    if (ev.type === 'acknowledged') { this.curProfile = []; this.curProgram = null; this.curSpin = null; }
     this.saveWash();
     this.emitState();
     this.emit('wash', ev);
@@ -418,6 +423,8 @@ class Core extends EventEmitter {
       stats: this.stats(),
       estimate: this.estimateNow(),
       program: this.curProgram,
+      spin: this.curSpin || '1400',
+      spins: SPINS,
       lastProgram: this.history.length ? (this.history[0].program || this.history[0].guess || null) : null,
       programs: { common: COMMON.map((p) => p[0]), other: OTHER.map((p) => p[0]) },
       settings: this.settings,

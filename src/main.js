@@ -198,7 +198,7 @@ app.whenReady().then(() => {
     return core.getState();
   });
   ipcMain.handle('ack', () => { core.acknowledge(); return core.getState(); });
-  ipcMain.handle('set-program', (_e, name) => { core.setProgram(name); return core.getState(); });
+  ipcMain.handle('set-program', (_e, name, spin) => { core.setProgram(name, spin); return core.getState(); });
   ipcMain.handle('hue-pair', () => core.pairHue());
   ipcMain.handle('hue-rooms', () => core.hueRooms());
   ipcMain.handle('test-blink', () => core.testBlink());

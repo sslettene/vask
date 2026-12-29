@@ -32,6 +32,10 @@ const OTHER = [
   ['Pumpe/Sentrifugering', 8],
 ];
 const PROGRAMS = [...COMMON, ...OTHER];
+
+// Sentrifugering, som på maskinen. 1400 er standard.
+const SPINS = ['1400', '1200', '900', '600', '400', 'Skyllestopp', 'Uten sentrifugering'];
+const spinOf = (w) => (w && w.spin) || '1400';
 const DEFAULT_MIN = Object.fromEntries(PROGRAMS);
 
 const median = (xs) => {
@@ -51,14 +55,16 @@ function distance(cur, other) {
 
 // Anslag for vasken som går nå.
 // profile: høyeste watt per 30 sek siden start. history: tidligere vasker (nyeste først).
-function estimate({ profile, elapsedMin, program, history }) {
-  const withProg = (name) => history.filter((w) => w.program === name).map((w) => w.durationMin);
+function estimate({ profile, elapsedMin, program, spin, history }) {
+  const sp = spin || '1400';
+  const withProg = (name, s) => history.filter((w) => w.program === name && (!s || spinOf(w) === s)).map((w) => w.durationMin);
 
-  // 1. Valgt program: egne målte tider, ellers Mieles tid
+  // 1. Valgt program: egne tider med samme sentrifugering, så samme program, ellers Mieles tid
   if (program) {
-    const own = withProg(program);
-    const total = own.length ? median(own) : DEFAULT_MIN[program];
-    if (total) return result(total, elapsedMin, own.length ? 'program-lært' : 'program-miele', program);
+    const exact = withProg(program, sp);
+    const any = exact.length ? exact : withProg(program, null);
+    const total = any.length ? median(any) : DEFAULT_MIN[program];
+    if (total) return result(total, elapsedMin, any.length ? 'program-lært' : 'program-miele', program);
   }
 
   // 2. Gjett ut fra like vasker før (trenger minst 2 minutter med måling)
@@ -88,4 +94,4 @@ function result(totalMin, elapsedMin, basis, program, dist) {
   return { totalMin: Math.round(totalMin), remainingMin, basis, program: program || null, sure: dist === undefined ? true : dist < 0.6 };
 }
 
-module.exports = { PROGRAMS, COMMON, OTHER, DEFAULT_MIN, estimate, distance };
+module.exports = { PROGRAMS, COMMON, OTHER, SPINS, DEFAULT_MIN, estimate, distance };

@@ -96,8 +96,10 @@ function renderProgram(s) {
       for (const name of list) { const o = document.createElement('option'); o.value = name; o.textContent = name; g.append(o); }
       sel.append(g);
     }
+    for (const sp of s.spins) { const o = document.createElement('option'); o.value = sp; o.textContent = sp; $('spin').append(o); }
     programsFilled = true;
   }
+  if (document.activeElement !== $('spin')) $('spin').value = s.spin || '1400';
   const est = s.estimate;
   if (s.state === 'running') {
     $('program-label').textContent = 'Program';
@@ -305,7 +307,9 @@ async function init() {
   document.querySelectorAll('[data-setting]').forEach((el) => {
     el.addEventListener('change', async () => { state = await vask.saveSettings({ [el.dataset.setting]: el.checked }); render(); });
   });
-  $('program').addEventListener('change', async () => { state = await vask.setProgram($('program').value); render(); $('program').blur(); });
+  const pick = async (el) => { state = await vask.setProgram($('program').value, $('spin').value); render(); el.blur(); };
+  $('program').addEventListener('change', () => pick($('program')));
+  $('spin').addEventListener('change', () => pick($('spin')));
   $('ack-btn').addEventListener('click', async () => { state = await vask.ack(); render(); });
   $('theme-btn').addEventListener('click', async () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

@@ -74,6 +74,7 @@ class Updater extends EventEmitter {
     const script = path.join(this.dir, 'oppdater.cmd');
     fs.writeFileSync(script, [
       '@echo off',
+      'chcp 65001 >nul', // så stier med æ, ø og å fungerer
       ':wait',
       `tasklist /FI "PID eq ${pid}" 2>nul | find "${pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
       'set n=0',

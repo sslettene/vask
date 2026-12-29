@@ -8,8 +8,9 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node test/run.js",
-    "dist": "electron-builder --win nsis --x64"
+    "test": "node test/run.js && node test/plug.js",
+    "dist": "electron-builder --win nsis --x64",
+    "release": "node scripts/release.js"
   },
   "build": {
     "appId": "no.synneslettene.vask",

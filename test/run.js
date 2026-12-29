@@ -16,6 +16,17 @@ const { Core } = require('../src/core');
   m.on('change', (e) => ev.push(e));
   let t = 0;
   const run = (w, sec) => { for (let i = 0; i < sec; i += 5) { m.sample(w, t); t += 5000; } };
+  { // avskrudd maskin etter vasken = tatt ut
+    const m2 = new WashMonitor(S); let t2 = 0; const ev = [];
+    m2.on('change', (e) => ev.push(e.type));
+    const r2 = (w, sec) => { for (let i = 0; i < sec; i += 5) { m2.sample(w, t2); t2 += 5000; } };
+    r2(2000, 120); r2(1.5, 300);
+    assert.equal(m2.state, 'done');
+    r2(0, 10); assert.equal(m2.state, 'done');
+    r2(0, 10); assert.equal(m2.state, 'idle');
+    assert.ok(ev.includes('acknowledged'));
+    console.log('OK avskrudd maskin regnes som tatt ut');
+  }
   run(0, 300);                 // står stille
   run(1.5, 60);                // dør åpnet, display på
   assert.equal(m.state, 'idle');

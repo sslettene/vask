@@ -1,7 +1,7 @@
 {
   "name": "vask",
   "productName": "Vask",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Sier fra når vasken er ferdig",
   "main": "src/main.js",
   "author": "Synne Slettene",

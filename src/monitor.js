@@ -82,6 +82,14 @@ class WashMonitor extends EventEmitter {
         this.lowSince = null;
       }
     }
+    // Maskinen skrudd av etter vasken (fra standby til 0 W): tøyet er tatt ut
+    if (this.state === 'done') {
+      if (power >= 0.8) { this.sawOn = true; this.offSince = null; }
+      else if (this.sawOn && power < 0.3) {
+        if (!this.offSince) this.offSince = now;
+        if (now - this.offSince >= 15000) { this.acknowledge('off'); return; }
+      } else this.offSince = null;
+    }
     this.checkNag(now);
   }
 
@@ -104,6 +112,8 @@ class WashMonitor extends EventEmitter {
     this.finishedAt = endedAt;
     this.lowSince = null;
     this.lastAlertAt = now;
+    this.sawOn = false;
+    this.offSince = null;
     const wash = {
       startedAt: this.startedAt,
       finishedAt: endedAt,
@@ -115,14 +125,14 @@ class WashMonitor extends EventEmitter {
   }
 
   // Klærne er tatt ut
-  acknowledge() {
+  acknowledge(how) {
     if (this.state !== 'done') return;
     this.state = 'idle';
     this.startedAt = null;
     this.finishedAt = null;
     this.nagCount = 0;
     this.lastAlertAt = null;
-    this.emit('change', { type: 'acknowledged' });
+    this.emit('change', { type: 'acknowledged', how: how || 'manual' });
   }
 
   checkNag(now) {

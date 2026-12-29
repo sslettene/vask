@@ -94,6 +94,17 @@ const isStatus = (c) => /ntfy/.test(c.url) && c.method === 'POST' && JSON.parse(
   assert.equal(calls.filter(isAlert).length - before, 3, 'prøver på nytt');
   const ps = JSON.parse(vm.runInContext('status()', sandbox)).phone;
   assert.equal(ps.ok, true); assert.equal(ps.tries, 3);
+  // Maskinen skrus av etter vasken: regnes som tatt ut
+  await run(2000, 120); await run(1.5, 200); await new Promise((r) => setTimeout(r, 3500));
+  assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'done');
+  await run(0, 10);
+  assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'done', 'ikke for fort');
+  await run(0, 10);
+  assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'idle', 'avskrudd maskin = tatt ut');
+  // ferdig rett på 0 W uten standby: ingen automatisk kvittering
+  await run(2000, 120); await run(0, 300);
+  assert.equal(JSON.parse(vm.runInContext('status()', sandbox)).state, 'done', '0 W hele tiden gir ingen kvittering');
+  vm.runInContext('ack()', sandbox);
   console.log('OK pluggprogram:', msg.message, '| Hue-kall:', calls.filter((c) => /light/.test(c.url)).length);
 
   // ---- installering via RPC ----

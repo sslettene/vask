@@ -46,6 +46,7 @@ h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacin
 .progress span { display: block; height: 100%; width: 0; background: var(--accent-text); border-radius: 5px; transition: width 1s; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .chip { padding: 6px 12px; border-radius: 999px; background: var(--soft); font-size: 14px; color: var(--sub); }
+.hint { margin: 8px 0 0; font-size: 15px; line-height: 1.4; color: var(--sub); }
 .btn { width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: 600 17px Inter, sans-serif; cursor: pointer; }
 .btn:active { transform: scale(0.99); }
 .btn:disabled { opacity: 0.6; }
@@ -72,7 +73,7 @@ h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacin
     <p class="sub" id="sub"></p>
     <div class="progress" id="progress" hidden aria-hidden="true"><span id="fill"></span></div>
     <div class="chips" id="chips"></div>
-    <button class="btn" id="ack" type="button" hidden>Klærne er tatt ut</button>
+    <p class="hint" id="ack" hidden>Skru av vaskemaskinen når tøyet er tatt ut, så stopper varslene.</p>
   </section>
 
   <section class="card help" id="setup" hidden>
@@ -184,7 +185,7 @@ function render() {
     if (v.dur) parts.push(`tok ${fmtDur(v.dur)}`);
     sub.textContent = parts.join(', ') + '.';
     chips([v.program, typeof v.kr === 'number' ? fmtKr(v.kr) : null]);
-    $('ack').hidden = false; $('ack').disabled = false;
+    $('ack').hidden = false;
   } else {
     eb.textContent = 'Klar'; eb.className = 'eyebrow';
     big.textContent = 'Ingen vask nå';
@@ -196,21 +197,6 @@ function render() {
   $('foot').className = failed ? 'foot err' : 'foot';
   $('foot').textContent = failed ? 'Får ikke kontakt akkurat nå. Prøver igjen …' : ago === null ? '' : ago < 10 ? 'Oppdatert nå' : `Oppdatert for ${ago < 60 ? ago + ' sek' : Math.round(ago / 60) + ' min'} siden`;
 }
-
-$('ack').addEventListener('click', async () => {
-  const b = $('ack'); b.disabled = true; b.textContent = 'Sender …';
-  try {
-    const r = await fetch(`${NTFY}/`, { method: 'POST', body: JSON.stringify({ topic: `${topic}-status`, message: 'ACK-VASK', priority: 1 }) });
-    if (!r.ok) throw new Error(r.status);
-    view = { state: 'idle', last: view };
-    render();
-  } catch (_) {
-    b.disabled = false; b.textContent = 'Prøv igjen';
-    return;
-  }
-  b.textContent = 'Klærne er tatt ut';
-  setTimeout(load, 1500);
-});
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 setInterval(() => { if (!document.hidden) load(); }, 15000);

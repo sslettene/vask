@@ -1,6 +1,6 @@
 {
-  "version": "1.8.0",
+  "version": "1.8.1",
   "asarUrl": "https://raw.githubusercontent.com/sslettene/vask/main/update/app.asar",
-  "sha256": "8688cdfbaab0b23f376bd6df6ff9e2ba15d61fe9fe138251444cd8a88dc094d9",
-  "notes": "Vask på telefonen: se vasken og trykk «tatt ut» fra mobilen."
+  "sha256": "e7958ee04c901514a1071bfbcd0b5013b09fb74d7a7ee874f982cae177501a51",
+  "notes": "Avskrudd vaskemaskin etter vasken regnes som tøy tatt ut, og stopper varslene."
 }

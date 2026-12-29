@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 
 const SCRIPT_NAME = 'vask';
-const SCRIPT_VERSION = 6;
+const SCRIPT_VERSION = 7;
 const { PARTY, blinkSteps, blinkStepMs } = require('./devices');
 
 // Tekstene i varslene
@@ -50,7 +50,7 @@ function buildScript(cfg) {
   };
   return `// Vask: sier fra naar vasken er ferdig. Lagt inn automatisk av Vask-appen.
 var CFG = ${JSON.stringify(c)};
-var st = { state: "idle", started: 0, highSince: 0, lowSince: 0, finished: 0, nags: 0, lastAlert: 0, busy: false, phone: null };
+var st = { state: "idle", started: 0, highSince: 0, lowSince: 0, finished: 0, nags: 0, lastAlert: 0, busy: false, phone: null, sawOn: false, offSince: 0 };
 
 function now() { return Shelly.getComponentStatus("sys").uptime; }
 
@@ -231,6 +231,8 @@ function alertDone() {
   phone(CFG.tDone, CFG.mDone, blink);
 }
 
+var OFF_ON_W = 0.8, OFF_W = 0.3, OFF_SEC = 15;
+
 // Stille statusmeldinger til telefonsiden: "plug running", "plug done 88", "plug idle"
 function pushStatus(text) {
   if (!CFG.sTopic) return;
@@ -263,11 +265,19 @@ function tick() {
     if (p < CFG.doneW) {
       if (!st.lowSince) st.lowSince = t;
       if (t - st.lowSince >= CFG.doneMin * 60) {
-        st.state = "done"; st.finished = st.lowSince; st.lowSince = 0; st.lastAlert = t;
+        st.state = "done"; st.finished = st.lowSince; st.lowSince = 0; st.lastAlert = t; st.sawOn = false; st.offSince = 0;
         alertDone();
         pushStatus("plug done " + Math.round((st.finished - st.started) / 60));
       }
     } else { st.lowSince = 0; }
+  }
+  // Maskinen skrudd av etter vasken (fra standby til 0 W): toyet er tatt ut
+  if (st.state === "done") {
+    if (p >= OFF_ON_W) { st.sawOn = true; st.offSince = 0; }
+    else if (st.sawOn && p < OFF_W) {
+      if (!st.offSince) st.offSince = t;
+      if (t - st.offSince >= OFF_SEC) { ack(); return; }
+    } else { st.offSince = 0; }
   }
   if (st.state === "done") {
     ackTicks++;

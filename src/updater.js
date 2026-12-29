@@ -1,0 +1,96 @@
+'use strict';
+// Oppdaterer appen selv fra GitHub (sslettene/vask).
+// Bare selve appkoden (app.asar, noen få MB) lastes ned. Når appen startes på nytt,
+// bytter et lite Windows-skript ut filen og starter Vask igjen.
+
+const { app, net } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const EventEmitter = require('events');
+
+const MANIFEST_URL = 'https://github.com/sslettene/vask/releases/latest/download/latest.json';
+
+function newer(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+
+class Updater extends EventEmitter {
+  constructor() {
+    super();
+    this.dir = path.join(app.getPath('userData'), 'update');
+    this.state = { status: 'idle', current: app.getVersion(), latest: null, notes: '', error: null, checkedAt: null };
+    this.timer = null;
+  }
+
+  set(patch) { Object.assign(this.state, patch); this.emit('state', this.state); }
+
+  start() {
+    setTimeout(() => this.check(), 20 * 1000);          // litt etter oppstart
+    this.timer = setInterval(() => this.check(), 6 * 3600 * 1000); // og hver 6. time
+  }
+
+  async check() {
+    if (['downloading', 'ready'].includes(this.state.status)) return this.state;
+    this.set({ status: 'checking', error: null });
+    try {
+      const r = await net.fetch(`${MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.status === 404) { this.set({ status: 'uptodate', checkedAt: Date.now() }); return this.state; }
+      if (!r.ok) throw new Error(`GitHub svarte ${r.status}`);
+      const m = await r.json();
+      this.set({ latest: m.version, notes: m.notes || '', checkedAt: Date.now() });
+      if (!newer(m.version, app.getVersion())) { this.set({ status: 'uptodate' }); return this.state; }
+      await this.download(m);
+    } catch (e) {
+      this.set({ status: 'error', error: e.message });
+    }
+    return this.state;
+  }
+
+  async download(m) {
+    this.set({ status: 'downloading' });
+    const r = await net.fetch(m.asarUrl, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`Nedlasting feilet (${r.status})`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const sum = crypto.createHash('sha256').update(buf).digest('hex');
+    if (sum !== m.sha256) throw new Error('Filen ble ikke lastet ned riktig. Prøver igjen senere.');
+    fs.mkdirSync(this.dir, { recursive: true });
+    // Lagres uten .asar på slutten, så Electron ikke prøver å lese den som et arkiv
+    fs.writeFileSync(path.join(this.dir, 'app.new'), buf);
+    fs.writeFileSync(path.join(this.dir, 'version.txt'), m.version);
+    this.set({ status: 'ready', latest: m.version });
+  }
+
+  // Avslutter Vask, bytter ut appkoden og starter igjen
+  install(hidden = false) {
+    if (this.state.status !== 'ready' || process.platform !== 'win32' || !app.isPackaged) return false;
+    const src = path.join(this.dir, 'app.new');
+    const dest = path.join(process.resourcesPath, 'app.asar');
+    const exe = process.execPath;
+    const pid = process.pid;
+    const script = path.join(this.dir, 'oppdater.cmd');
+    fs.writeFileSync(script, [
+      '@echo off',
+      ':wait',
+      `tasklist /FI "PID eq ${pid}" 2>nul | find "${pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
+      'set n=0',
+      ':copy',
+      `copy /y "${src}" "${dest}" >nul && goto done`,
+      'set /a n+=1',
+      'if %n% geq 10 goto done',
+      'timeout /t 1 /nobreak >nul',
+      'goto copy',
+      ':done',
+      `del "${src}" >nul 2>nul`,
+      `start "" "${exe}"${hidden ? ' --hidden' : ''}`,
+      '',
+    ].join('\r\n'));
+    spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    return true;
+  }
+}
+
+module.exports = { Updater, newer };

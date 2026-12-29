@@ -46,10 +46,20 @@ function render() {
 
   const eyebrow = $('eyebrow'), big = $('big'), sub = $('sub');
   const now = Date.now();
+  const elapsed = s.startedAt ? (now - s.startedAt) / 60000 : 0;
+  const est = s.estimate;
+  $('progress').hidden = !(s.state === 'running' && est);
   if (s.state === 'running') {
     eyebrow.textContent = 'Vasken går'; eyebrow.className = 'eyebrow running';
-    big.textContent = fmtDur((now - s.startedAt) / 60000);
-    sub.textContent = `Startet ${fmtTime(s.startedAt)}. Maskinen trekker ${fmtW(s.power)} akkurat nå.`;
+    if (est) {
+      const left = Math.round(est.totalMin - elapsed);
+      big.textContent = left >= 2 ? `ca. ${fmtDur(left)} igjen` : 'Snart ferdig';
+      $('progress-fill').style.width = `${Math.min(100, (elapsed / est.totalMin) * 100)}%`;
+      sub.textContent = `Startet ${fmtTime(s.startedAt)}, har gått ${fmtDur(elapsed)}. Ferdig ca. ${fmtTime(s.startedAt + est.totalMin * 60000)}.`;
+    } else {
+      big.textContent = fmtDur(elapsed);
+      sub.textContent = `Startet ${fmtTime(s.startedAt)}. Maskinen trekker ${fmtW(s.power)} akkurat nå.`;
+    }
   } else if (s.state === 'done') {
     eyebrow.textContent = 'Ferdig'; eyebrow.className = 'eyebrow done';
     big.textContent = 'Vasken er ferdig';
@@ -61,6 +71,7 @@ function render() {
     sub.textContent = s.online ? `Appen merker selv når maskinen starter. Nå: ${fmtW(s.power)}.` : 'Sjekk at PC-en og pluggen er på samme wifi.';
   }
   $('actions').hidden = s.state !== 'done';
+  renderProgram(s);
 
   renderGraph(s.graph);
   renderHistory(s.history);
@@ -71,6 +82,35 @@ function render() {
   $('plug-box').hidden = !(s.settings.plugAlerts && s.scriptStatus === 'ok');
   $('nag-text').textContent = `Ny påminnelse etter ${s.settings.nagMin} minutter`;
   $('rule-text').textContent = `strømmen har vært under ${s.settings.doneW} W i ${s.settings.doneMin} minutter`;
+}
+
+let programsFilled = false;
+function renderProgram(s) {
+  const row = $('prog-row'), sel = $('program');
+  row.hidden = !(s.state === 'running' || s.state === 'done');
+  if (row.hidden) return;
+  if (!programsFilled) {
+    const auto = document.createElement('option'); auto.value = ''; auto.textContent = 'Gjett selv'; sel.append(auto);
+    for (const [label, list] of [['Mest brukt', s.programs.common], ['Andre program', s.programs.other]]) {
+      const g = document.createElement('optgroup'); g.label = label;
+      for (const name of list) { const o = document.createElement('option'); o.value = name; o.textContent = name; g.append(o); }
+      sel.append(g);
+    }
+    programsFilled = true;
+  }
+  const est = s.estimate;
+  if (s.state === 'running') {
+    $('program-label').textContent = 'Program';
+    if (document.activeElement !== sel) sel.value = s.program || '';
+    $('prog-hint').textContent = s.program
+      ? (est && est.basis === 'program-miele' ? 'Tid fra Miele til appen har målt dette programmet' : 'Tid fra deres egne vasker')
+      : est ? (est.program ? `Ser ut som ${est.program}. Feil? Velg riktig program.` : 'Gjettet ut fra tidligere vasker. Velg program for bedre tid.')
+      : 'Lærer av vaskene deres. Velg program for å få tid igjen med en gang.';
+  } else {
+    $('program-label').textContent = 'Hvilket program var det?';
+    if (document.activeElement !== sel) sel.value = s.program || '';
+    $('prog-hint').textContent = s.program ? 'Takk! Appen husker det til neste gang.' : (s.lastProgram ? `Appen tror ${s.lastProgram}.` : 'Velg, så lærer appen tiden.');
+  }
 }
 
 function renderGraph(points) {
@@ -265,6 +305,7 @@ async function init() {
   document.querySelectorAll('[data-setting]').forEach((el) => {
     el.addEventListener('change', async () => { state = await vask.saveSettings({ [el.dataset.setting]: el.checked }); render(); });
   });
+  $('program').addEventListener('change', async () => { state = await vask.setProgram($('program').value); render(); $('program').blur(); });
   $('ack-btn').addEventListener('click', async () => { state = await vask.ack(); render(); });
   $('theme-btn').addEventListener('click', async () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';

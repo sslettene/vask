@@ -8,6 +8,7 @@ Windows-app (Electron) som sier fra når vaskemaskinen er ferdig. Laget som jule
 - `src/monitor.js` – tilstandsmaskin idle → running → done (+ mas). Ren logikk, testes i `test/run.js`
 - `src/devices.js` – Shelly (HTTP RPC), Hue (v1 over http for rask blinking, v2/https som reserve), ntfy
 - `src/plugscript.js` – lager programmet som kjører PÅ Shelly-pluggen. Det sender varsel til telefon (ntfy) og blinker Hue selv om PC-en er av. PC-appen legger det inn automatisk når innstillinger endres
+- `src/programs.js` – Miele-programmene, startanslag for tid og gjetting av program ut fra strømkurven (testes i `test/estimate.js`)
 - `src/prices.js` – priser for Vennesla (Norgespris, Glitre Nett dag/natt, vann og avløp). Legg til en ny linje i `TARIFFS` når prisene endres
 - `src/updater.js` – sjekker `update/latest.json` på GitHub, laster ned ny `app.asar`, bytter den ut usynlig og starter appen igjen
 - `renderer/` – skjermbildet (HTML/CSS/JS, mørk og lys modus)

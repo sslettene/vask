@@ -1,5 +1,5 @@
 'use strict';
-// Oppdaterer appen selv fra GitHub (sslettene/vask).
+// Oppdaterer appen selv fra GitHub (sslettene/vask, mappen update/).
 // Bare selve appkoden (app.asar, noen få MB) lastes ned. Når appen startes på nytt,
 // bytter et lite Windows-skript ut filen og starter Vask igjen.
 
@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const EventEmitter = require('events');
 
-const MANIFEST_URL = 'https://github.com/sslettene/vask/releases/latest/download/latest.json';
+const MANIFEST_URL = 'https://raw.githubusercontent.com/sslettene/vask/main/update/latest.json';
 
 function newer(a, b) {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);

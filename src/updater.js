@@ -64,34 +64,46 @@ class Updater extends EventEmitter {
     this.set({ status: 'ready', latest: m.version });
   }
 
-  // Avslutter Vask, bytter ut appkoden og starter igjen
+  // Avslutter Vask, bytter ut appkoden og starter igjen.
+  // Byttet gjøres av Vask.exe selv i «Node-modus» (ELECTRON_RUN_AS_NODE), uten noe kommandovindu.
   install(hidden = false) {
     if (this.state.status !== 'ready' || process.platform !== 'win32' || !app.isPackaged) return false;
     const src = path.join(this.dir, 'app.new');
     const dest = path.join(process.resourcesPath, 'app.asar');
-    const exe = process.execPath;
-    const pid = process.pid;
-    const script = path.join(this.dir, 'oppdater.cmd');
-    fs.writeFileSync(script, [
-      '@echo off',
-      'chcp 65001 >nul', // så stier med æ, ø og å fungerer
-      ':wait',
-      `tasklist /FI "PID eq ${pid}" 2>nul | find "${pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)`,
-      'set n=0',
-      ':copy',
-      `copy /y "${src}" "${dest}" >nul && goto done`,
-      'set /a n+=1',
-      'if %n% geq 10 goto done',
-      'timeout /t 1 /nobreak >nul',
-      'goto copy',
-      ':done',
-      `del "${src}" >nul 2>nul`,
-      `start "" "${exe}"${hidden ? ' --hidden' : ''}`,
-      '',
-    ].join('\r\n'));
-    spawn('cmd.exe', ['/c', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawnHelper(process.execPath, { pid: process.pid, src, dest, exe: process.execPath, args: hidden ? ['--hidden'] : [] });
     return true;
   }
 }
 
-module.exports = { Updater, newer };
+// Lite hjelpeprogram: vent til Vask har lukket seg, kopier inn ny appkode, start Vask igjen
+const HELPER = `
+process.noAsar = true;
+const fs = require('fs');
+const { spawn } = require('child_process');
+const job = JSON.parse(process.env.VASK_UPDATE);
+const alive = () => { try { process.kill(job.pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  for (let i = 0; i < 60 && alive(); i++) await sleep(500);
+  let ok = false;
+  for (let i = 0; i < 20 && !ok; i++) {
+    try { fs.copyFileSync(job.src, job.dest); ok = true; } catch (e) { await sleep(500); }
+  }
+  if (ok) { try { fs.unlinkSync(job.src); } catch (e) {} }
+  const env = Object.assign({}, process.env);
+  delete env.ELECTRON_RUN_AS_NODE; delete env.VASK_UPDATE;
+  spawn(job.exe, job.args, { detached: true, stdio: 'ignore', env }).unref();
+  setTimeout(() => process.exit(0), 300);
+})();
+`;
+
+function spawnHelper(nodeExe, job) {
+  spawn(nodeExe, ['-e', HELPER], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+    env: Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: '1', VASK_UPDATE: JSON.stringify(job) }),
+  }).unref();
+}
+
+module.exports = { Updater, newer, spawnHelper, HELPER };

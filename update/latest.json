@@ -1,6 +1,6 @@
 {
-  "version": "1.8.1",
+  "version": "1.9.0",
   "asarUrl": "https://raw.githubusercontent.com/sslettene/vask/main/update/app.asar",
-  "sha256": "e7958ee04c901514a1071bfbcd0b5013b09fb74d7a7ee874f982cae177501a51",
-  "notes": "Avskrudd vaskemaskin etter vasken regnes som tøy tatt ut, og stopper varslene."
+  "sha256": "cad61e06f2b41789bc209b87dc0842f5d4bcff3004a842e6700661fe4a1d5d14",
+  "notes": "Vask kan nå passes på av en Raspberry Pi hele døgnet, og du kan velge program fra telefonen."
 }

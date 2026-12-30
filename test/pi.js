@@ -10,6 +10,7 @@ const { Core } = require('../src/core');
 const { PiLink, cleanAddress } = require('../src/link');
 const { PiServer, homeHost, fromHome } = require('../src/server');
 const { buildScript } = require('../src/plugscript');
+const { HomeName } = require('../src/pi/name');
 const { PiUpdater } = require('../src/pi/update');
 const { choose } = require('../src/pi/run');
 const dev = require('../src/devices');
@@ -231,6 +232,7 @@ const rest = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal((await web('/api/setup', { from: 'plug' })).json.ok, true);
   const S = solo.core.settings;
   assert.deepEqual([S.ntfyTopic, S.hueKey, S.hueRoom, S.doneW, solo.core.stopped], ['vask-felles', 'HEMMELIG', 'R1', 4, false]);
+  assert.notEqual(solo.core.hueStatus, 'notpaired', 'Hue-nøkkelen fulgte med fra pluggen');
   assert.equal((await web('/api/setup', { from: 'new' })).status, 400, 'kan ikke settes opp to ganger');
   // dashbordet
   for (const p of ['/', '/app.js', '/web.js', '/style.css', '/fonts/inter-latin-400-normal.woff2']) assert.equal((await web(p)).status, 200, p);
@@ -245,6 +247,18 @@ const rest = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok((await web('/api/dash')).json.stats.all.count === 2);
   Object.assign(dev, bridge); solo.stop();
   console.log('OK bare Pi: oppsett fra pluggen og dashbord');
+
+  // ---- navnet på hjemmenettet ----
+  const nameDir = tmp(), fake = path.join(nameDir, 'publiser'), said = [];
+  fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${nameDir}/logg\nexec sleep 30\n`, { mode: 0o755 });
+  const nm = new HomeName({ name: 'vaskemaskin.local', command: fake, log: quiet });
+  nm.update('192.168.87.179'); await rest(150); nm.update('192.168.87.179'); await rest(50);
+  nm.update('192.168.87.180'); await rest(150); nm.stop(); await rest(50);
+  assert.equal(fs.readFileSync(path.join(nameDir, 'logg'), 'utf8'), '-a -R vaskemaskin.local 192.168.87.179\n-a -R vaskemaskin.local 192.168.87.180\n');
+  const none = new HomeName({ name: 'x.local', command: path.join(nameDir, 'finnes-ikke'), log: (m) => said.push(m) });
+  none.update('1.2.3.4'); await rest(80); none.update('1.2.3.4'); await rest(80);
+  assert.equal(said.length, 1, 'mangler avahi, sies det fra én gang og Vask går videre');
+  console.log('OK navn på hjemmenettet');
 
   // ---- oppdatering på Pi-en ----
   const pack = (files) => { // lager en liten asar

@@ -185,10 +185,11 @@ class Core extends EventEmitter {
         if (s.hue && s.hueKey) {
           try {
             const lights = await dev.hueLights(s.hueIp, s.hueKey, s.hueRoom);
+            this.hueStatus = 'ok';
             hueLights = lights.map((l) => l.id);
             hueNums = lights.map(dev.v1Number).filter(Boolean);
             hueV1 = hueNums.length === lights.length && await dev.hueV1Works(s.hueIp, s.hueKey);
-          } catch (_) { hueLights = s._hueLights || []; hueNums = s._hueNums || []; hueV1 = !!s._hueV1; hueUnknown = !s._hueLights; }
+          } catch (_) { this.hueStatus = 'error'; hueLights = s._hueLights || []; hueNums = s._hueNums || []; hueV1 = !!s._hueV1; hueUnknown = !s._hueLights; }
         }
         const code = buildScript({ ...s, hueLights, hueNums, hueV1 });
         const cur = await dev.scriptRunning(s.shellyIp, SCRIPT_NAME);
@@ -481,6 +482,8 @@ class Core extends EventEmitter {
       s[k] = o[k]; changed = true;
     }
     if (s._sharedAt !== (o._sharedAt || 0)) { s._sharedAt = o._sharedAt || 0; changed = true; }
+    if (!s.hueKey) this.hueStatus = 'notpaired';
+    else if (this.hueStatus === 'notpaired') this.hueStatus = 'unknown'; // nøkkelen kom fra pluggen eller den andre maskinen
     if (changed) { this.monitor.settings = s; this.saveSettings(); }
     return changed;
   }

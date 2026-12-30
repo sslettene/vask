@@ -25,6 +25,8 @@ En Raspberry Pi kan gjøre hele jobben alene, døgnet rundt, med dashbord i nett
 3. Trykk «Bruk dette», så henter Pi-en oppsettet fra pluggen
 4. Vil dere ha med gamle vasker, velg `history.json` fra PC-en under tannhjulet
 
+Etter oppsettet virker også `http://vaskemaskin.local:8787/`.
+
 Alle på hjemmenettet kan åpne dashbordet, for det har ingen innlogging. Ikke gjør porten tilgjengelig fra internett.
 
 PC-appen kan fortsatt brukes ved siden av: tannhjulet → Raspberry Pi → Koble til. Da viser den det samme som Pi-en, og tar over hvis Pi-en blir borte.

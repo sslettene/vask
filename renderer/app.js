@@ -37,12 +37,15 @@ function render() {
   applyTheme();
 
   // Status øverst
+  const viaPi = s.pi && s.pi.status === 'ok';
   const chipDot = $('chip-dot'), chipText = $('chip-text');
   if (!s.online) { chipDot.className = 'dot bad'; chipText.textContent = 'Får ikke kontakt med pluggen'; }
   else if (s.settings.plugAlerts && s.scriptStatus === 'error') { chipDot.className = 'dot warn'; chipText.textContent = 'Pluggen er koblet til. Varselprogrammet svarer ikke'; }
   else if (s.settings.hue && s.hueStatus === 'notpaired') { chipDot.className = 'dot warn'; chipText.textContent = 'Pluggen er koblet til. Hue er ikke satt opp'; }
   else if (s.settings.hue && s.hueStatus === 'error') { chipDot.className = 'dot warn'; chipText.textContent = 'Pluggen er koblet til. Hue svarer ikke'; }
   else { chipDot.className = 'dot ok'; chipText.textContent = s.settings.hue && s.settings.hueKey ? 'Shelly og Hue er tilkoblet' : 'Pluggen er tilkoblet'; }
+  if (viaPi) chipText.textContent += ' (via Raspberry Pi)';
+  else if (s.pi && s.pi.status === 'down' && s.online) { chipDot.className = 'dot warn'; chipText.textContent = 'Raspberry Pi svarer ikke. PC-en følger med i mellomtiden'; }
 
   const eyebrow = $('eyebrow'), big = $('big'), sub = $('sub');
   const now = Date.now();
@@ -235,8 +238,9 @@ async function openSettings() {
   $('manual-prices').hidden = s.autoPrices !== false;
   updatePlugState();
   $('topic').textContent = s.ntfyTopic;
-  ['hue-msg', 'phone-msg', 'save-msg'].forEach((id) => msg($(id), ''));
+  ['hue-msg', 'phone-msg', 'save-msg', 'pi-msg'].forEach((id) => msg($(id), ''));
   updateHueState();
+  updatePiState();
   $('settings').hidden = false;
   $('shellyIp').focus();
   if (s.hueKey) loadRooms();
@@ -259,6 +263,18 @@ function updatePlugState() {
       msg($('plug-state'), t + extra, p.ok ? '' : 'err');
     });
   }
+}
+
+function updatePiState() {
+  const p = state.pi || { status: 'none' };
+  $('pi-state').textContent = {
+    none: 'Ikke koblet til. En Raspberry Pi kan passe på vaskemaskinen hele døgnet, så PC-en kan være av.',
+    ok: `Pi-en passer på vaskemaskinen (Vask ${p.version} på ${p.url}). PC-en viser det den ser.`,
+    connecting: 'Ser etter Pi-en …',
+    down: 'Pi-en svarer ikke. PC-en gjør jobben til den er tilbake.',
+  }[p.status];
+  $('pi-field').hidden = $('pi-pair').hidden = p.status !== 'none';
+  $('pi-unpair').hidden = p.status === 'none';
 }
 
 function updateHueState() {
@@ -300,7 +316,7 @@ async function init() {
   $('update-check').addEventListener('click', async () => { upd = await vask.updateCheck(); renderUpdate(); });
   state = await vask.getState();
   render();
-  vask.onState((s) => { state = s; render(); if (!$('settings').hidden) updatePlugState(); });
+  vask.onState((s) => { state = s; render(); if (!$('settings').hidden) { updatePlugState(); updatePiState(); } });
   vask.onTheme((d) => { systemDark = d; applyTheme(); });
   setInterval(render, 15000); // tiden teller selv om strømmen står stille
 
@@ -321,6 +337,21 @@ async function init() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) closeSettings(); });
   $('save-settings').addEventListener('click', saveSettings);
   $('autoPrices').addEventListener('change', () => { $('manual-prices').hidden = $('autoPrices').checked; });
+
+  $('pi-pair').addEventListener('click', async () => {
+    const btn = $('pi-pair'); btn.disabled = true;
+    msg($('pi-msg'), 'Kobler til …');
+    const r = await vask.piPair($('piAddress').value);
+    btn.disabled = false;
+    state = await vask.getState(); render(); updatePiState();
+    msg($('pi-msg'), r.ok ? 'Koblet til! Innstillinger og historikk er kopiert til Pi-en.' : r.error, r.ok ? 'good' : 'err');
+  });
+  $('pi-unpair').addEventListener('click', async () => {
+    msg($('pi-msg'), 'Kobler fra …');
+    const r = await vask.piUnpair();
+    state = await vask.getState(); render(); updatePiState();
+    msg($('pi-msg'), r.told ? 'Koblet fra. PC-en gjør jobben igjen.' : 'Koblet fra her, men Pi-en svarte ikke. Slå den av, ellers jobber begge hver for seg.', r.told ? '' : 'err');
+  });
 
   $('hue-pair').addEventListener('click', async () => {
     const btn = $('hue-pair'); btn.disabled = true;

@@ -11,6 +11,22 @@ Ingen passord, koder eller innstillinger ligger i koden. De lagres bare lokalt p
 
 Laget av Synne Slettene.
 
+## Raspberry Pi (valgfritt)
+
+En Raspberry Pi kan passe på vaskemaskinen hele døgnet, så tid igjen, læring og statistikk virker uten PC-en. Den må stå på samme nett som pluggen.
+
+1. Oppdater Vask på PC-en til 1.9.0 eller nyere først
+2. På Pi-en:
+   ```
+   git clone https://github.com/sslettene/vask
+   cd vask
+   sudo bash pi/install.sh
+   ```
+3. I Vask på PC-en: tannhjulet → Raspberry Pi → Koble til. Innstillinger og historikk flyttes over
+4. Under en vask viser telefonsiden knappen «Velg program». Den virker når telefonen er på wifi hjemme
+
+Pi-en oppdaterer seg selv. Se hva den gjør: `journalctl -u vask -f`. Fjerne den: trykk Koble fra på PC-en, og så `sudo systemctl disable --now vask` på Pi-en.
+
 ## For deg som vil bygge videre
 
 Du trenger [Node.js](https://nodejs.org) (LTS) og [Git](https://git-scm.com). Så i en terminal:

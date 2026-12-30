@@ -116,6 +116,17 @@
     </fieldset>
 
     <fieldset>
+      <legend>Raspberry Pi</legend>
+      <p class="small sub2" id="pi-state"></p>
+      <label class="field" id="pi-field"><span>Adresse (la stå tom, så finner appen den selv)</span><input type="text" id="piAddress" autocomplete="off" placeholder="192.168.87.50"></label>
+      <div class="btn-row">
+        <button class="btn primary" type="button" id="pi-pair">Koble til</button>
+        <button class="btn" type="button" id="pi-unpair" hidden>Koble fra</button>
+      </div>
+      <p class="small hint" id="pi-msg" role="status"></p>
+    </fieldset>
+
+    <fieldset>
       <legend>Hue lys</legend>
       <label class="field"><span>IP-adresse til Hue broen</span><input type="text" id="hueIp" inputmode="decimal" autocomplete="off"></label>
       <p class="small muted" id="hue-state"></p>

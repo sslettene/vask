@@ -2,6 +2,7 @@
 const { app, BrowserWindow, Tray, Menu, Notification, ipcMain, nativeTheme, clipboard, shell, nativeImage } = require('electron');
 const path = require('path');
 const { Core } = require('./core');
+const { PiLink } = require('./link');
 const { Updater } = require('./updater');
 
 const APP_ID = 'no.synneslettene.vask';
@@ -165,6 +166,7 @@ app.whenReady().then(() => {
   if (!gotLock) return;
   if (selfInstall()) { app.exit(0); return; }
   core = new Core(app.getPath('userData'), { notifyPc: notify });
+  const pi = new PiLink(core); // gjør ingenting før en Raspberry Pi er koblet til
   // Si fra når appen nettopp er oppdatert
   const v = app.getVersion();
   const prev = core.settings._lastVersion;
@@ -197,8 +199,10 @@ app.whenReady().then(() => {
     if (core.settings.openAtLogin !== loginBefore) applyLoginItem();
     return core.getState();
   });
-  ipcMain.handle('ack', () => { core.acknowledge(); return core.getState(); });
-  ipcMain.handle('set-program', (_e, name, spin) => { core.setProgram(name, spin); return core.getState(); });
+  ipcMain.handle('ack', async () => { await core.acknowledge(); return core.getState(); });
+  ipcMain.handle('set-program', async (_e, name, spin) => { await core.setProgram(name, spin); return core.getState(); });
+  ipcMain.handle('pi-pair', (_e, address) => pi.pair(String(address || '')));
+  ipcMain.handle('pi-unpair', () => pi.unpair());
   ipcMain.handle('hue-pair', () => core.pairHue());
   ipcMain.handle('hue-rooms', () => core.hueRooms());
   ipcMain.handle('test-blink', () => core.testBlink());

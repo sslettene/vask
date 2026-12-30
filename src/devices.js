@@ -238,6 +238,15 @@ async function ackSince(server, topic, sinceMs) {
   return r.text.split('\n').some((line) => { try { const m = JSON.parse(line); return m.message === 'ACK-VASK' && m.time * 1000 >= sinceMs; } catch (_) { return false; } });
 }
 
+// Er dette varselet alt sendt til telefonen etter tidspunktet since (ms)? Hindrer doble varsler
+// når både pluggen, Pi-en og PC-en kan sende.
+async function alertSince(server, topic, title, sinceMs) {
+  const base = (server || 'https://ntfy.sh').replace(/\/+$/, '');
+  const r = await request(`${base}/${topic}/json?poll=1&since=${Math.floor(sinceMs / 1000)}`, { timeout: 8000 });
+  if (r.status !== 200) return false;
+  return r.text.split('\n').some((line) => { try { const m = JSON.parse(line); return m.event === 'message' && m.title === title && m.time * 1000 >= sinceMs; } catch (_) { return false; } });
+}
+
 // Send en lenke til telefonen som et varsel man kan trykke på
 async function sendLink(server, topic, title, message, url) {
   const base = (server || 'https://ntfy.sh').replace(/\/+$/, '');
@@ -245,7 +254,7 @@ async function sendLink(server, topic, title, message, url) {
   if (r.status >= 300) throw new Error(`ntfy svarte ${r.status}`);
 }
 
-module.exports = { sendStatus, ackSince, sendLink, request, readShellyPower, huePair, hueRooms, hueLights, hueBlink, hueBlinkV1, hueV1Works, v1Number, blinkSteps, blinkStepMs, PARTY, sendPhone, sleep };
+module.exports = { alertSince, sendStatus, ackSince, sendLink, request, readShellyPower, huePair, hueRooms, hueLights, hueBlink, hueBlinkV1, hueV1Works, v1Number, blinkSteps, blinkStepMs, PARTY, sendPhone, sleep };
 
 // ---------- Program på pluggen (Shelly script) ----------
 async function shellyRpc(ip, method, params = {}) {
@@ -286,6 +295,14 @@ async function scriptRunning(ip, name) {
   return s ? { id: s.id, running: !!s.running } : null;
 }
 
+// Lite notat som blir liggende på pluggen. Pi-en skriver adressen sin der, så PC-en finner den.
+async function plugNoteSet(ip, key, value) { await shellyRpc(ip, 'KVS.Set', { key, value }); }
+async function plugNoteGet(ip, key) {
+  try { const r = await shellyRpc(ip, 'KVS.Get', { key }); return r && typeof r.value === 'string' ? r.value : null; } catch (_) { return null; }
+}
+
+module.exports.plugNoteSet = plugNoteSet;
+module.exports.plugNoteGet = plugNoteGet;
 module.exports.shellyRpc = shellyRpc;
 module.exports.installScript = installScript;
 module.exports.scriptEval = scriptEval;

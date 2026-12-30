@@ -57,6 +57,7 @@ function distance(cur, other) {
 // profile: høyeste watt per 30 sek siden start. history: tidligere vasker (nyeste først).
 function estimate({ profile, elapsedMin, program, spin, history }) {
   const sp = spin || '1400';
+  history = history.filter((w) => !w.uncertain); // vasker med hull i målingen har usikker varighet
   const withProg = (name, s) => history.filter((w) => w.program === name && (!s || spinOf(w) === s)).map((w) => w.durationMin);
 
   // 1. Valgt program: egne tider med samme sentrifugering, så samme program, ellers Mieles tid

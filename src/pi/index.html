@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vask</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #EEF2F0; --card: #FFFFFF; --border: #D5DEDB; --text: #14211F; --muted: #4A5B57; --sub: #33433F;
+  --soft: #F4F7F6; --accent: #0F5F57; --on-accent: #FFFFFF; --accent-text: #0F5F57; --done: #9A4A0B; --bad: #B42318;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0E1513; --card: #17211F; --border: #2A3734; --text: #E8EEEC; --muted: #9DB0AB; --sub: #C2CFCB;
+    --soft: #1F2B28; --accent: #4CC2AF; --on-accent: #062420; --accent-text: #6FD3C2; --done: #F0A35A; --bad: #F87171;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: Inter, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+header { display: flex; align-items: center; gap: 12px; }
+.logo { width: 40px; height: 40px; border-radius: 11px; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
+h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacing: -0.01em; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 22px; padding: 26px 22px; display: flex; flex-direction: column; gap: 10px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.eyebrow.running { color: var(--accent-text); } .eyebrow.done { color: var(--done); }
+.big { margin: 0; font: 700 44px/1.02 'Space Grotesk', Inter, sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sub { margin: 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
+.progress { height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; margin-top: 6px; }
+.progress span { display: block; height: 100%; width: 0; background: var(--accent-text); border-radius: 5px; transition: width 1s; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chip { padding: 6px 12px; border-radius: 999px; background: var(--soft); font-size: 14px; color: var(--sub); }
+.hint { margin: 8px 0 0; font-size: 15px; line-height: 1.4; color: var(--sub); }
+.btn { width: 100%; min-height: 52px; margin-top: 10px; border: 0; border-radius: 16px; background: var(--accent); color: var(--on-accent); font: 600 17px Inter, sans-serif; cursor: pointer; }
+.btn:active { transform: scale(0.99); }
+.btn:disabled { opacity: 0.6; }
+.btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.foot { text-align: center; font-size: 13px; color: var(--muted); }
+.foot.err { color: var(--bad); }
+[hidden] { display: none !important; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--sub); }
+select { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--border); background: var(--soft); color: var(--text); font: 500 17px Inter, system-ui, sans-serif; }
+select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+h2 { margin: 0; font: 700 18px 'Space Grotesk', Inter, sans-serif; }
+.row { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Vask</h1></header>
+  <section class="card" aria-live="polite">
+    <span class="eyebrow" id="eyebrow">Henter …</span>
+    <p class="big" id="big">&nbsp;</p>
+    <p class="sub" id="sub"></p>
+    <div class="progress" id="progress" hidden aria-hidden="true"><span id="fill"></span></div>
+    <button class="btn" type="button" id="ack" hidden>Tøyet er tatt ut</button>
+  </section>
+  <section class="card" id="choose" hidden>
+    <h2 id="choose-title">Hvilket program går?</h2>
+    <label class="field">Program<select id="program"></select></label>
+    <label class="field">Sentrifugering<select id="spin"></select></label>
+    <p class="hint" id="hint" role="status"></p>
+  </section>
+  <section class="card" id="last" hidden><h2>Siste vasker</h2><div id="history"></div></section>
+  <p class="foot" id="foot"></p>
+</main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+let s = null, skew = 0, filled = false;
+const fmtTime = (t) => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
+function fmtDur(min) { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} t ${String(m).padStart(2, '0')} min` : `${m} min`; }
+const el = (tag, text, value) => { const e = document.createElement(tag); e.textContent = text; if (value !== undefined) e.value = value; return e; };
+
+async function load() {
+  try {
+    const r = await fetch('api/status', { cache: 'no-store' });
+    if (!r.ok) throw new Error();
+    s = await r.json(); skew = s.now - Date.now(); $('foot').className = 'foot'; $('foot').textContent = `Vask ${s.version} på Raspberry Pi`;
+  } catch (_) { $('foot').className = 'foot err'; $('foot').textContent = 'Får ikke kontakt. Er telefonen på wifi hjemme?'; }
+  render();
+}
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json()).error);
+}
+function fill() {
+  if (filled) return; filled = true;
+  $('program').append(el('option', 'Gjett selv', ''));
+  for (const [label, list] of [['Mest brukt', s.programs.common], ['Andre program', s.programs.other]]) {
+    const g = document.createElement('optgroup'); g.label = label; for (const n of list) g.append(el('option', n, n)); $('program').append(g);
+  }
+  for (const n of s.spins) $('spin').append(el('option', n, n));
+}
+function render() {
+  if (!s) return;
+  const now = Date.now() + skew, est = s.estimate;
+  $('progress').hidden = true; $('ack').hidden = s.state !== 'done';
+  $('choose').hidden = s.state === 'idle';
+  if (!s.paired) { $('eyebrow').textContent = 'Nesten klar'; $('big').textContent = 'Koble til fra PC-en'; $('sub').textContent = 'Åpne Vask på PC-en, trykk tannhjulet og velg Koble til under Raspberry Pi.'; return; }
+  fill();
+  if (s.state === 'running') {
+    const gone = (now - s.startedAt) / 60000;
+    $('eyebrow').textContent = 'Vasken går'; $('eyebrow').className = 'eyebrow running';
+    if (est) {
+      const left = est.totalMin - gone;
+      $('big').textContent = left >= 2 ? `ca. ${fmtDur(left)} igjen` : 'Snart ferdig';
+      $('sub').textContent = `Startet ${fmtTime(s.startedAt)}, ferdig ca. ${fmtTime(s.startedAt + est.totalMin * 60000)}.`;
+      $('progress').hidden = false; $('fill').style.width = `${Math.min(100, gone / est.totalMin * 100)}%`;
+    } else { $('big').textContent = `Har gått ${fmtDur(gone)}`; $('sub').textContent = `Startet ${fmtTime(s.startedAt)}. Velg program for å få tid igjen.`; }
+    $('choose-title').textContent = 'Hvilket program går?';
+    $('hint').textContent = s.program ? '' : est && est.program ? `Ser ut som ${est.program}.` : '';
+  } else if (s.state === 'done') {
+    $('eyebrow').textContent = 'Ferdig'; $('eyebrow').className = 'eyebrow done';
+    $('big').textContent = 'Husk tøy i maskin'; $('sub').textContent = `Ferdig ${fmtTime(s.finishedAt)}, tok ${fmtDur((s.finishedAt - s.startedAt) / 60000)}.`;
+    $('choose-title').textContent = 'Hvilket program var det?';
+    $('hint').textContent = s.program ? '' : s.lastProgram ? `Ser ut som ${s.lastProgram}.` : 'Velg, så lærer Vask tiden.';
+  } else {
+    $('eyebrow').textContent = 'Klar'; $('eyebrow').className = 'eyebrow'; $('big').textContent = 'Ingen vask nå';
+    $('sub').textContent = s.online ? 'Du kan velge program så snart maskinen har startet.' : 'Får ikke kontakt med pluggen.';
+  }
+  if (document.activeElement !== $('program')) $('program').value = s.program || '';
+  if (document.activeElement !== $('spin')) $('spin').value = s.spin || '1400';
+  $('last').hidden = !s.history.length;
+  $('history').replaceChildren(...s.history.map((w) => {
+    const d = document.createElement('div'); d.className = 'row';
+    d.append(el('span', `${new Date(w.finishedAt).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' })}${w.program ? ', ' + w.program : ''}`), el('span', `${fmtDur(w.durationMin)}, ${Math.round(w.kr)} kr`));
+    return d;
+  }));
+}
+async function act(path, body, from) {
+  try { await post(path, body); if (from) from.blur(); await load(); } catch (e) { $('foot').className = 'foot err'; $('foot').textContent = 'Fikk ikke lagret. Prøv igjen.'; }
+}
+for (const id of ['program', 'spin']) $(id).addEventListener('change', () => act('api/program', { program: $('program').value, spin: $('spin').value }, $(id)));
+$('ack').addEventListener('click', () => act('api/ack', {}));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+setInterval(() => { if (!document.hidden) load(); }, 10000);
+load();
+</script>
+</body>
+</html>

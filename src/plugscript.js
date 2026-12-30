@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 
 const SCRIPT_NAME = 'vask';
-const SCRIPT_VERSION = 7;
+const SCRIPT_VERSION = 8;
 const { PARTY, blinkSteps, blinkStepMs } = require('./devices');
 
 // Tekstene i varslene
@@ -48,6 +48,9 @@ function buildScript(cfg) {
     tTest: asc('Test fra Vask'),
     mTest: asc(TEXT.doneBody),
   };
+  // Fingeravtrykk av innstillingene. Pluggen oppgir det i status(), så både Pi og PC
+  // kan se hva som faktisk ligger der, uansett hvem som la det inn.
+  c.h = crypto.createHash('sha1').update(JSON.stringify(c)).digest('hex').slice(0, 12);
   return `// Vask: sier fra naar vasken er ferdig. Lagt inn automatisk av Vask-appen.
 var CFG = ${JSON.stringify(c)};
 var st = { state: "idle", started: 0, highSince: 0, lowSince: 0, finished: 0, nags: 0, lastAlert: 0, busy: false, phone: null, sawOn: false, offSince: 0 };
@@ -292,7 +295,7 @@ function tick() {
 // Kalles fra PC-appen
 function ack() { if (st.state === "done") { st.state = "idle"; st.nags = 0; pushStatus("plug idle"); } return st.state; }
 function testAlert() { phone(CFG.tTest, CFG.mTest, blink); return "ok"; }
-function status() { return JSON.stringify({ v: CFG.v, state: st.state, up: now(), phone: st.phone }); }
+function status() { return JSON.stringify({ v: CFG.v, h: CFG.h, state: st.state, up: now(), phone: st.phone }); }
 
 Timer.set(5000, true, tick);
 `;
@@ -302,4 +305,10 @@ function scriptHash(code) {
   return crypto.createHash('sha1').update(code).digest('hex').slice(0, 12);
 }
 
-module.exports = { buildScript, scriptHash, SCRIPT_NAME, SCRIPT_VERSION, TEXT };
+// Fingeravtrykket som ligger inne i et ferdig program
+function scriptTag(code) {
+  const m = code.match(/"h":"([0-9a-f]{12})"/);
+  return m ? m[1] : null;
+}
+
+module.exports = { scriptTag, buildScript, scriptHash, SCRIPT_NAME, SCRIPT_VERSION, TEXT };

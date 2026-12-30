@@ -51,6 +51,7 @@ h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacin
 .btn:active { transform: scale(0.99); }
 .btn:disabled { opacity: 0.6; }
 .btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .foot { text-align: center; font-size: 13px; color: var(--muted); }
 .foot.err { color: var(--bad); }
 [hidden] { display: none !important; }
@@ -73,6 +74,8 @@ h1 { margin: 0; font: 700 24px 'Space Grotesk', Inter, sans-serif; letter-spacin
     <p class="sub" id="sub"></p>
     <div class="progress" id="progress" hidden aria-hidden="true"><span id="fill"></span></div>
     <div class="chips" id="chips"></div>
+    <a class="btn" id="choose" hidden rel="noreferrer">Velg program</a>
+    <p class="hint" id="choose-hint" hidden>Virker når telefonen er på wifi hjemme.</p>
     <p class="hint" id="ack" hidden>Skru av vaskemaskinen når tøyet er tatt ut, så stopper varslene.</p>
   </section>
 
@@ -104,6 +107,7 @@ if (!/^vask-[a-z0-9-]+$/.test(topic)) topic = '';
 let view = { state: 'unknown' };
 let lastOk = 0;
 let failed = false;
+let piUrl = null;
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });
 function fmtDur(min) {
@@ -113,9 +117,15 @@ function fmtDur(min) {
 }
 const fmtKr = (kr) => kr.toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' kr';
 
+// Lenken til Pi-ens egen side. Bare adresser på et hjemmenett godtas.
+function homeUrl(u) {
+  return /^http:\/\/(192\.168|10\.\d{1,3}|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}:\d{1,5}\/$/.test(u || '') ? u : null;
+}
+
 // Bygger opp hvordan vasken står ut fra meldingene, eldste først
 function reduce(msgs) {
-  let v = { state: 'idle' };
+  let v = { state: 'idle' }, piAt = 0;
+  piUrl = null;
   for (const m of msgs) {
     const at = m.time * 1000;
     const text = m.message || '';
@@ -128,7 +138,8 @@ function reduce(msgs) {
       continue;
     }
     let o; try { o = JSON.parse(text); } catch (_) { continue; }
-    if (o.src !== 'pc') continue;
+    if (o.src === 'pi') { piAt = at; piUrl = homeUrl(o.url) || piUrl; }
+    else if (o.src !== 'pc' || at - piAt < 6 * 60000) continue; // Pi-en vet best når begge sender
     if (o.state === 'running') v = { ...(v.state === 'running' ? v : {}), state: 'running', startedAt: o.startedAt || v.startedAt || at, estTotal: o.estTotal, program: o.program, spin: o.spin, guessed: o.guessed, power: o.power };
     else if (o.state === 'done') v = { ...v, state: 'done', startedAt: o.startedAt || v.startedAt, finishedAt: o.finishedAt || v.finishedAt || at, dur: o.dur || v.dur, kr: o.kr, program: o.program || v.program };
     else if (o.state === 'idle' && v.state === 'done') v = { state: 'idle', last: v };
@@ -164,6 +175,8 @@ function render() {
   const v = view, now = Date.now();
   const eb = $('eyebrow'), big = $('big'), sub = $('sub');
   $('progress').hidden = true; $('ack').hidden = true;
+  $('choose').hidden = $('choose-hint').hidden = !(piUrl && (v.state === 'running' || v.state === 'done'));
+  if (piUrl) $('choose').href = piUrl;
   if (v.state === 'running') {
     eb.textContent = 'Vasken går'; eb.className = 'eyebrow running';
     const elapsed = (now - v.startedAt) / 60000;
@@ -175,7 +188,7 @@ function render() {
       $('fill').style.width = `${Math.min(100, (elapsed / v.estTotal) * 100)}%`;
     } else {
       big.textContent = `Har gått ${fmtDur(elapsed)}`;
-      sub.textContent = `Startet ${fmtTime(v.startedAt)}. Tid igjen vises når Vask på PC-en er på.`;
+      sub.textContent = `Startet ${fmtTime(v.startedAt)}. Tid igjen vises når Vask på Pi-en eller PC-en er på.`;
     }
     chips([v.program ? (v.guessed ? `Ser ut som ${v.program}` : v.program) : null, v.spin ? `Sentrifugering ${v.spin}` : null]);
   } else if (v.state === 'done') {

@@ -1,14 +1,14 @@
 {
   "name": "vask",
   "productName": "Vask",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "Sier fra når vasken er ferdig",
   "main": "src/main.js",
   "author": "Synne Slettene",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "test": "node test/run.js && node test/plug.js && node test/estimate.js",
+    "test": "node test/run.js && node test/plug.js && node test/estimate.js && node test/pi.js",
     "dist": "electron-builder --win nsis --x64",
     "release": "node scripts/release.js"
   },

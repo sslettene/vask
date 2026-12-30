@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('vask', {
   saveSettings: (patch) => ipcRenderer.invoke('save-settings', patch),
   ack: () => ipcRenderer.invoke('ack'),
   setProgram: (name, spin) => ipcRenderer.invoke('set-program', name, spin),
+  piPair: (address) => ipcRenderer.invoke('pi-pair', address),
+  piUnpair: () => ipcRenderer.invoke('pi-unpair'),
   huePair: () => ipcRenderer.invoke('hue-pair'),
   hueRooms: () => ipcRenderer.invoke('hue-rooms'),
   testBlink: () => ipcRenderer.invoke('test-blink'),

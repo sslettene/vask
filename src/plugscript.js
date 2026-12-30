@@ -311,4 +311,16 @@ function scriptTag(code) {
   return m ? m[1] : null;
 }
 
-module.exports = { scriptTag, buildScript, scriptHash, SCRIPT_NAME, SCRIPT_VERSION, TEXT };
+// Leser oppsettet tilbake fra et program som alt ligger på pluggen, så en ny Pi kan
+// ta over uten at noen må skrive inn koder på nytt. Returnerer null hvis det ikke er vårt.
+function readConfig(code) {
+  const m = String(code || '').match(/^var CFG = (\{.*\});$/m);
+  let c; try { c = JSON.parse(m[1]); } catch (_) { return null; }
+  if (!/^[\w-]{1,64}$/.test(c.topic || '')) return null;
+  const out = { ntfyTopic: c.topic, ntfyServer: c.ntfy, phone: c.phone, nag: c.nag, plugAlerts: true };
+  for (const k of ['startW', 'startSec', 'doneW', 'doneMin', 'nagMin', 'maxNags']) if (Number.isFinite(c[k])) out[k] = c[k];
+  if (c.hueKey) Object.assign(out, { hue: c.hue, hueIp: c.hueIp, hueKey: c.hueKey, _hueLights: c.lights || [], _hueNums: c.nums || [], _hueV1: !!c.hueV1 });
+  return out;
+}
+
+module.exports = { readConfig, scriptTag, buildScript, scriptHash, SCRIPT_NAME, SCRIPT_VERSION, TEXT };

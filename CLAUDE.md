@@ -12,9 +12,10 @@ Windows-app (Electron) som sier fra når vaskemaskinen er ferdig. Laget som jule
 - `src/prices.js` – priser for Vennesla (Norgespris, Glitre Nett dag/natt, vann og avløp). Legg til en ny linje i `TARIFFS` når prisene endres
 - `src/updater.js` – sjekker `update/latest.json` på GitHub, laster ned ny `app.asar`, bytter den ut usynlig og starter appen igjen
 - `src/link.js` – PC-ens kobling til Raspberry Pi-en. Svarer Pi-en, er PC-en bare et vindu (`core.follower`). Er den borte i 45 sekunder, tar PC-en over
-- `src/server.js` – kjernen på Raspberry Pi: tjeneste uten skjerm, API for PC-en og en liten side på hjemmenettet (`src/pi/index.html`) for å velge program
+- `src/server.js` – kjernen på Raspberry Pi: tjeneste uten skjerm, dashbordet i nettleseren (port 8787), API for PC-en, og førstegangsoppsett som henter innstillingene fra pluggen
 - `src/pi/run.js` og `src/pi/update.js` – starter Pi-tjenesten, henter nye versjoner og går tilbake hvis en ny ikke starter. `pi/install.sh` installerer alt
-- `renderer/` – skjermbildet (HTML/CSS/JS, mørk og lys modus)
+- `src/pi/web.js` – lar skjermbildet fra PC-appen virke i nettleseren mot Pi-en (samme oppgave som `preload.js`)
+- `src/renderer/` – skjermbildet, felles for PC-appen og dashbordet. Ting som bare gjelder ett av stedene merkes `data-app-only` eller `data-web-only` (HTML/CSS/JS, mørk og lys modus)
 - `docs/` – telefonsiden (GitHub Pages: sslettene.github.io/vask/#<ntfy-emne>). Leser stille statusmeldinger fra `<emne>-status` på ntfy: pluggen sender «plug running / plug done N / plug idle», Pi-en (eller PC-en når Pi-en er borte) JSON med tid igjen og program. «Klærne er tatt ut» sendes som ACK-VASK, og både pluggen og PC-en lytter etter den
 
 ## Viktige regler
@@ -24,6 +25,7 @@ Windows-app (Electron) som sier fra når vaskemaskinen er ferdig. Laget som jule
 - Bare én maskin gjør jobben om gangen: Pi-en når den svarer, ellers PC-en. Reservevarsler går alltid via `phoneOnce()`, som sjekker ntfy først, så det aldri blir to
 - Pluggprogrammet byttes aldri midt i en vask, for da glemmer pluggen at den gikk. Øk `SCRIPT_VERSION` når koden i `plugscript.js` endres
 - Innstillinger er felles for Pi og PC, unntatt `LOCAL_KEYS` i `core.js`
+- Dashbordet har ingen innlogging, og svarer derfor bare på hjemmenettet (`fromHome` og `homeHost` i `server.js`). Ikke åpne det for internett eller Tailscale. Det skal derfor aldri vise eller sende ut Hue-nøkkelen, og ntfy-emnet kan ikke endres der
 - `src/` må ikke trenge npm-pakker, for Pi-en har ingen `node_modules`
 - Kjør `npm test` før en ny versjon sendes ut
 

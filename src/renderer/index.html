@@ -82,7 +82,7 @@
       <h2>Når vasken er ferdig</h2>
       <label class="toggle"><input type="checkbox" data-setting="hue"><span><strong>Blink Hue i stua</strong><span class="muted small">Lysene blinker raskt i festfarger i 3 sekunder</span></span></label>
       <label class="toggle"><input type="checkbox" data-setting="phone"><span><strong>Varsel på iPhone og Apple Watch</strong><span class="muted small">Kommer på klokka av seg selv når telefonen får det</span></span></label>
-      <label class="toggle"><input type="checkbox" data-setting="pc"><span><strong>Varsel med lyd på PC</strong><span class="muted small">Vanlig Windows varsel nede i hjørnet</span></span></label>
+      <label class="toggle" data-app-only><input type="checkbox" data-setting="pc"><span><strong>Varsel med lyd på PC</strong><span class="muted small">Vanlig Windows varsel nede i hjørnet</span></span></label>
       <label class="toggle"><input type="checkbox" data-setting="nag"><span><strong>Mas hvis klærne blir liggende</strong><span class="muted small" id="nag-text">Ny påminnelse etter 30 minutter</span></span></label>
       <div class="soft" id="plug-box" hidden>
         <strong class="small">Pluggen sender varslene</strong>
@@ -115,7 +115,7 @@
       <label class="field"><span>IP-adresse til Shelly pluggen</span><input type="text" id="shellyIp" inputmode="decimal" autocomplete="off"></label>
     </fieldset>
 
-    <fieldset>
+    <fieldset data-app-only>
       <legend>Raspberry Pi</legend>
       <p class="small sub2" id="pi-state"></p>
       <label class="field" id="pi-field"><span>Adresse (la stå tom, så finner appen den selv)</span><input type="text" id="piAddress" autocomplete="off" placeholder="192.168.87.50"></label>
@@ -191,21 +191,28 @@
       </div>
     </fieldset>
 
+    <fieldset data-web-only>
+      <legend>Historikk fra PC-en</legend>
+      <p class="small sub2">Har dere brukt Vask på en PC før? Velg filen <strong>history.json</strong>. På PC-en ligger den i mappen <strong>%APPDATA%\Vask</strong> (lim det inn øverst i Filutforsker).</p>
+      <input type="file" id="history-file" accept=".json,application/json" aria-label="Historikkfil">
+      <p class="small hint" id="history-msg" role="status"></p>
+    </fieldset>
+
     <fieldset>
       <legend>Oppdateringer</legend>
       <p class="small sub2" id="update-status"></p>
       <div class="btn-row">
         <button class="btn" type="button" id="update-check">Se etter oppdatering</button>
       </div>
-      <p class="small muted">Appen ser etter nye versjoner selv og oppdaterer seg når den ligger i bakgrunnen og ingen vask går.</p>
+      <p class="small muted" data-app-only>Appen ser etter nye versjoner selv og oppdaterer seg når den ligger i bakgrunnen og ingen vask går.</p>
     </fieldset>
 
     <fieldset>
       <legend>Generelt</legend>
-      <label class="toggle"><input type="checkbox" id="openAtLogin"><span><strong>Start sammen med Windows</strong><span class="muted small">Appen ligger stille ved klokka og følger med</span></span></label>
+      <label class="toggle" data-app-only><input type="checkbox" id="openAtLogin"><span><strong>Start sammen med Windows</strong><span class="muted small">Appen ligger stille ved klokka og følger med</span></span></label>
       <label class="field"><span>Tema</span>
         <select id="theme">
-          <option value="system">Følg Windows</option>
+          <option value="system" id="theme-system">Følg Windows</option>
           <option value="dark">Mørkt</option>
           <option value="light">Lyst</option>
         </select>
@@ -216,6 +223,29 @@
       <span class="small hint" id="save-msg" role="status"></span>
       <button class="btn primary" type="button" id="save-settings">Lagre</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay" id="setup" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <h2 id="setup-title">Sett opp Vask</h2>
+    <div class="soft" id="setup-plug" hidden>
+      <strong>Fant oppsettet deres på pluggen</strong>
+      <span class="small sub2" id="setup-found"></span>
+      <div class="btn-row"><button class="btn primary" type="button" id="setup-use">Bruk dette</button></div>
+    </div>
+    <div class="soft" id="setup-address" hidden>
+      <strong>Får ikke kontakt med pluggen</strong>
+      <label class="field"><span>IP-adresse til Shelly pluggen</span><input type="text" id="setup-ip" inputmode="decimal" autocomplete="off"></label>
+      <div class="btn-row"><button class="btn primary" type="button" id="setup-retry">Prøv igjen</button></div>
+    </div>
+    <div class="soft" id="setup-new">
+      <strong>Start på nytt</strong>
+      <span class="small sub2">Har dere en kode i ntfy-appen fra før (den starter med vask-), skriv den her. Ellers lager Vask en ny.</span>
+      <label class="field"><span>Kode fra ntfy (kan stå tom)</span><input type="text" id="setup-topic" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <div class="btn-row"><button class="btn" type="button" id="setup-start">Start</button></div>
+    </div>
+    <p class="small hint" id="setup-msg" role="status"></p>
   </div>
 </div>
 

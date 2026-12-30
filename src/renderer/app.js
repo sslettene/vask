@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 let state = null;
 let systemDark = true;
+const here = vask.web ? 'Pi-en' : 'PC-en'; // hvem som gjør jobben der dette vises
 
 function fmtDur(min) {
   min = Math.max(0, Math.round(min));
@@ -45,6 +46,7 @@ function render() {
   else if (s.settings.hue && s.hueStatus === 'error') { chipDot.className = 'dot warn'; chipText.textContent = 'Pluggen er koblet til. Hue svarer ikke'; }
   else { chipDot.className = 'dot ok'; chipText.textContent = s.settings.hue && s.settings.hueKey ? 'Shelly og Hue er tilkoblet' : 'Pluggen er tilkoblet'; }
   if (viaPi) chipText.textContent += ' (via Raspberry Pi)';
+  else if (s.pi && s.pi.status === 'nearby') chipText.textContent = 'En Raspberry Pi passer på. Koble til den under tannhjulet';
   else if (s.pi && s.pi.status === 'down' && s.online) { chipDot.className = 'dot warn'; chipText.textContent = 'Raspberry Pi svarer ikke. PC-en følger med i mellomtiden'; }
 
   const eyebrow = $('eyebrow'), big = $('big'), sub = $('sub');
@@ -71,7 +73,7 @@ function render() {
   } else {
     eyebrow.textContent = 'Klar'; eyebrow.className = 'eyebrow';
     big.textContent = 'Ingen vask nå';
-    sub.textContent = s.online ? `Appen merker selv når maskinen starter. Nå: ${fmtW(s.power)}.` : 'Sjekk at PC-en og pluggen er på samme wifi.';
+    sub.textContent = s.online ? `Appen merker selv når maskinen starter. Nå: ${fmtW(s.power)}.` : `Sjekk at ${here} og pluggen er på samme nett.`;
   }
   $('actions').hidden = s.state !== 'done';
   renderProgram(s);
@@ -218,6 +220,7 @@ function renderUpdate() {
     checking: 'Ser etter oppdatering …',
     uptodate: `Du har nyeste versjon (${upd.current}).${when}`,
     downloading: `Laster ned versjon ${upd.latest} …`,
+    waiting: `Versjon ${upd.latest} er klar, og tas i bruk av seg selv når ingen vask går.`,
     ready: `Versjon ${upd.latest} er klar til å installeres.`,
     error: `Fikk ikke sjekket: ${upd.error}`,
   }[upd.status] || '';
@@ -249,9 +252,9 @@ function closeSettings() { $('settings').hidden = true; $('settings-btn').focus(
 
 function updatePlugState() {
   const s = state;
-  const t = !s.settings.plugAlerts ? 'Av. Varslene sendes fra PC-en, og bare når den er på.'
+  const t = !s.settings.plugAlerts ? `Av. Varslene sendes fra ${here}, og bare når den er på.`
     : s.scriptStatus === 'ok' ? 'Varselprogrammet kjører på pluggen.'
-    : s.scriptStatus === 'error' ? 'Fikk ikke lagt inn programmet på pluggen. PC-en sender varslene i mellomtiden.'
+    : s.scriptStatus === 'error' ? `Fikk ikke lagt inn programmet på pluggen. ${here} sender varslene i mellomtiden.`
     : 'Legger inn programmet på pluggen …';
   msg($('plug-state'), t, s.settings.plugAlerts && s.scriptStatus === 'error' ? 'err' : '');
   if (s.settings.plugAlerts && s.scriptStatus === 'ok') {
@@ -270,11 +273,12 @@ function updatePiState() {
   $('pi-state').textContent = {
     none: 'Ikke koblet til. En Raspberry Pi kan passe på vaskemaskinen hele døgnet, så PC-en kan være av.',
     ok: `Pi-en passer på vaskemaskinen (Vask ${p.version} på ${p.url}). PC-en viser det den ser.`,
+    nearby: `En Raspberry Pi passer alt på vaskemaskinen (${p.near}). Koble til for å se det samme her.`,
     connecting: 'Ser etter Pi-en …',
     down: 'Pi-en svarer ikke. PC-en gjør jobben til den er tilbake.',
   }[p.status];
-  $('pi-field').hidden = $('pi-pair').hidden = p.status !== 'none';
-  $('pi-unpair').hidden = p.status === 'none';
+  $('pi-field').hidden = $('pi-pair').hidden = !['none', 'nearby'].includes(p.status);
+  $('pi-unpair').hidden = ['none', 'nearby'].includes(p.status);
 }
 
 function updateHueState() {
@@ -301,7 +305,7 @@ async function saveSettings() {
   patch.plugAlerts = $('plugAlerts').checked;
   patch.autoPrices = $('autoPrices').checked;
   if (!$('room-field').hidden) patch.hueRoom = $('hueRoom').value;
-  state = await vask.saveSettings(patch);
+  try { state = await vask.saveSettings(patch); } catch (e) { msg($('save-msg'), e.message, 'err'); return; }
   render();
   msg($('save-msg'), 'Lagret', 'good');
   setTimeout(closeSettings, 500);
@@ -350,7 +354,7 @@ async function init() {
     msg($('pi-msg'), 'Kobler fra …');
     const r = await vask.piUnpair();
     state = await vask.getState(); render(); updatePiState();
-    msg($('pi-msg'), r.told ? 'Koblet fra. PC-en gjør jobben igjen.' : 'Koblet fra her, men Pi-en svarte ikke. Slå den av, ellers jobber begge hver for seg.', r.told ? '' : 'err');
+    msg($('pi-msg'), r.told ? 'Koblet fra. Pi-en fortsetter å passe på vaskemaskinen.' : 'Koblet fra her, men Pi-en svarte ikke.', r.told ? '' : 'err');
   });
 
   $('hue-pair').addEventListener('click', async () => {

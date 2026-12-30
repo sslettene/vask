@@ -301,6 +301,21 @@ async function plugNoteGet(ip, key) {
   try { const r = await shellyRpc(ip, 'KVS.Get', { key }); return r && typeof r.value === 'string' ? r.value : null; } catch (_) { return null; }
 }
 
+// Leser programmet som ligger på pluggen, bit for bit
+async function readScript(ip, name) {
+  const list = await shellyRpc(ip, 'Script.List');
+  const s = (list.scripts || []).find((x) => x.name === name);
+  if (!s) return null;
+  let code = '';
+  for (let i = 0; i < 200; i++) {
+    const r = await shellyRpc(ip, 'Script.GetCode', { id: s.id, offset: code.length, len: 1024 });
+    code += r.data || '';
+    if (!r.data || !r.left) return code;
+  }
+  throw new Error('Programmet på pluggen er for stort');
+}
+
+module.exports.readScript = readScript;
 module.exports.plugNoteSet = plugNoteSet;
 module.exports.plugNoteGet = plugNoteGet;
 module.exports.shellyRpc = shellyRpc;

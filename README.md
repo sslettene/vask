@@ -11,21 +11,25 @@ Ingen passord, koder eller innstillinger ligger i koden. De lagres bare lokalt p
 
 Laget av Synne Slettene.
 
-## Raspberry Pi (valgfritt)
+## Raspberry Pi
 
-En Raspberry Pi kan passe på vaskemaskinen hele døgnet, så tid igjen, læring og statistikk virker uten PC-en. Den må stå på samme nett som pluggen.
+En Raspberry Pi kan gjøre hele jobben alene, døgnet rundt, med dashbord i nettleseren. Da trengs ingen PC. Den må stå på samme nett som pluggen.
 
-1. Oppdater Vask på PC-en til 1.9.0 eller nyere først
-2. På Pi-en:
+1. På Pi-en:
    ```
    git clone https://github.com/sslettene/vask
    cd vask
-   sudo bash pi/install.sh
+   sudo VASK_INSTALL_NODE=1 bash pi/install.sh
    ```
-3. I Vask på PC-en: tannhjulet → Raspberry Pi → Koble til. Innstillinger og historikk flyttes over
-4. Under en vask viser telefonsiden knappen «Velg program». Den virker når telefonen er på wifi hjemme
+2. Åpne adressen som vises til slutt, for eksempel `http://192.168.87.179:8787/`, på mobil eller PC
+3. Trykk «Bruk dette», så henter Pi-en oppsettet fra pluggen
+4. Vil dere ha med gamle vasker, velg `history.json` fra PC-en under tannhjulet
 
-Pi-en oppdaterer seg selv. Se hva den gjør: `journalctl -u vask -f`. Fjerne den: trykk Koble fra på PC-en, og så `sudo systemctl disable --now vask` på Pi-en.
+Alle på hjemmenettet kan åpne dashbordet, for det har ingen innlogging. Ikke gjør porten tilgjengelig fra internett.
+
+PC-appen kan fortsatt brukes ved siden av: tannhjulet → Raspberry Pi → Koble til. Da viser den det samme som Pi-en, og tar over hvis Pi-en blir borte.
+
+Pi-en oppdaterer seg selv. Se hva den gjør: `journalctl -u vask -f`. Fjerne den: `sudo systemctl disable --now vask`.
 
 ## For deg som vil bygge videre
 

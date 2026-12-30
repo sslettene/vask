@@ -1,6 +1,6 @@
 {
-  "version": "1.9.0",
+  "version": "1.10.0",
   "asarUrl": "https://raw.githubusercontent.com/sslettene/vask/main/update/app.asar",
-  "sha256": "cad61e06f2b41789bc209b87dc0842f5d4bcff3004a842e6700661fe4a1d5d14",
-  "notes": "Vask kan nå passes på av en Raspberry Pi hele døgnet, og du kan velge program fra telefonen."
+  "sha256": "799f76dca9bb4c3154f6c30c878cd073468465419e719995aada32065dee9909",
+  "notes": "Hele Vask i nettleseren fra en Raspberry Pi, uten at PC-en må være på."
 }

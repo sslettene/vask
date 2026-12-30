@@ -25,7 +25,7 @@ Windows-app (Electron) som sier fra når vaskemaskinen er ferdig. Laget som jule
 - Bare én maskin gjør jobben om gangen: Pi-en når den svarer, ellers PC-en. Reservevarsler går alltid via `phoneOnce()`, som sjekker ntfy først, så det aldri blir to
 - Pluggprogrammet byttes aldri midt i en vask, for da glemmer pluggen at den gikk. Øk `SCRIPT_VERSION` når koden i `plugscript.js` endres
 - Innstillinger er felles for Pi og PC, unntatt `LOCAL_KEYS` i `core.js`
-- Dashbordet har ingen innlogging. Det skal derfor aldri vise eller sende ut Hue-nøkkelen, og ntfy-emnet kan ikke endres der
+- Dashbordet har ingen innlogging, og svarer derfor bare på hjemmenettet (`fromHome` og `homeHost` i `server.js`). Ikke åpne det for internett eller Tailscale. Det skal derfor aldri vise eller sende ut Hue-nøkkelen, og ntfy-emnet kan ikke endres der
 - `src/` må ikke trenge npm-pakker, for Pi-en har ingen `node_modules`
 - Kjør `npm test` før en ny versjon sendes ut
 

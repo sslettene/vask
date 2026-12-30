@@ -24,7 +24,13 @@ const same = (a, b) => {
 // Bare adresser på hjemmenettet. Hindrer at en fremmed nettside lurer nettleseren til å styre Pi-en.
 function homeHost(host) {
   const name = String(host || '').replace(/:\d+$/, '').toLowerCase();
-  return name === 'localhost' || net.isIPv4(name) || /^[a-z0-9-]+(\.local|\.lan|\.home)?$/.test(name) || /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name);
+  return name === 'localhost' || net.isIPv4(name) || /^[a-z0-9-]+(\.local|\.lan|\.home)?$/.test(name);
+}
+
+// Kommer besøket fra hjemmenettet? Internett og Tailscale (100.x) slipper ikke inn, siden det ikke er innlogging.
+function fromHome(address) {
+  const ip = String(address || '').replace(/^::ffff:/, '');
+  return net.isIPv4(ip) && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
 }
 
 function readBody(req) {
@@ -89,7 +95,7 @@ class PiServer {
   get ready() { return !!this.core.settings.ntfyTopic && (this.paired || !!this.core.settings._standalone); }
 
   async start() {
-    await new Promise((resolve, reject) => { this.server.once('error', reject); this.server.listen(this.port, resolve); });
+    await new Promise((resolve, reject) => { this.server.once('error', reject); this.server.listen(this.port, '0.0.0.0', resolve); });
     this.port = this.server.address().port;
     await this.announce();
     this.noteTimer = setInterval(() => this.announce(), 10 * 60000);
@@ -167,7 +173,8 @@ class PiServer {
   }
 
   async handle(req, res) {
-    if (!homeHost(req.headers.host)) return this.send(res, 403, { error: 'Bare på hjemmenettet' });
+    const proxied = req.headers['x-forwarded-for'] || req.headers.forwarded; // sendt videre fra et annet sted
+    if (!homeHost(req.headers.host) || !fromHome(req.socket.remoteAddress) || proxied) return this.send(res, 403, { error: 'Bare på hjemmenettet' });
     const u = new URL(req.url, 'http://pi');
     const core = this.core;
     const known = this.paired && same(req.headers['x-vask-key'], core.settings.piKey);
@@ -270,5 +277,5 @@ async function main() {
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { if (srv.ready && srv.core.monitor.state !== 'idle') srv.core.saveWash(); srv.stop(); process.exit(0); });
 }
 
-module.exports = { PiServer, homeHost, main };
+module.exports = { PiServer, homeHost, fromHome, main };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

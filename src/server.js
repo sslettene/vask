@@ -80,9 +80,10 @@ function myAddress(shellyIp) {
 }
 
 class PiServer {
-  constructor({ dataDir, port = 8787, shellyIp, log = console.log, coreOptions = {} }) {
+  constructor({ dataDir, port = 8787, shellyIp, homeName = null, log = console.log, coreOptions = {} }) {
     this.log = log;
     this.port = port;
+    this.homeName = homeName;
     this.core = new Core(dataDir, { ...coreOptions, role: 'pi' });
     if (shellyIp && !this.ready) this.core.settings.shellyIp = shellyIp;
     this.core.on('log', (m) => this.log(m));
@@ -102,14 +103,16 @@ class PiServer {
     if (this.ready) this.core.start();
     this.log(this.ready ? 'Vask følger med på vaskemaskinen' : 'Venter på å bli satt opp. Åpne ' + (this.core.pageUrl || `http://<adressen til Pi-en>:${this.port}/`) + ' i nettleseren');
   }
-  stop() { clearInterval(this.noteTimer); this.core.stop(); this.server.close(); this.server.closeAllConnections(); }
+  stop() { clearInterval(this.noteTimer); if (this.homeName) this.homeName.stop(); this.core.stop(); this.server.close(); this.server.closeAllConnections(); }
 
   // Skriv adressen vår på pluggen, men bare når den er endret (sparer minnet på pluggen)
   async announce() {
     const ip = this.core.settings.shellyIp;
     const mine = await myAddress(ip);
     if (!mine) return;
-    const url = `http://${mine.replace(/^::ffff:/, '')}:${this.port}`;
+    const address = mine.replace(/^::ffff:/, '');
+    if (this.homeName) this.homeName.update(address);
+    const url = `http://${address}:${this.port}`;
     this.core.pageUrl = `${url}/`;
     try { if (await dev.plugNoteGet(ip, NOTE_KEY) !== url) await dev.plugNoteSet(ip, NOTE_KEY, url); }
     catch (e) { this.log('Fikk ikke skrevet adressen på pluggen: ' + e.message); }
@@ -269,7 +272,9 @@ function clockReady() {
 async function main() {
   const dataDir = process.env.VASK_DATA || '/var/lib/vask';
   for (let i = 0; i < 60 && !await clockReady(); i++) await dev.sleep(5000); // høyst 5 minutter
-  const srv = new PiServer({ dataDir, port: Number(process.env.VASK_PORT) || 8787, shellyIp: process.env.VASK_SHELLY });
+  const { HomeName } = require('./pi/name');
+  const homeName = new HomeName({ name: process.env.VASK_NAME || 'vaskemaskin.local' });
+  const srv = new PiServer({ homeName, dataDir, port: Number(process.env.VASK_PORT) || 8787, shellyIp: process.env.VASK_SHELLY });
   await srv.start();
   const { PiUpdater } = require('./pi/update');
   srv.updater = new PiUpdater({ appDir: process.env.VASK_APP, version: VERSION, idle: () => srv.core.monitor.state === 'idle', log: srv.log, restart: () => { srv.stop(); process.exit(0); } });

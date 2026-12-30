@@ -36,12 +36,14 @@ class PiLink {
     this.timer = null;
     this.stopped = true;
     this.syncing = null;
+    this.near = null;    // adressen til en Pi som gjør jobben, men som vi ikke er koblet til
+    this.nearAt = 0;
   }
 
   get paired() { return !!(this.core.settings.piKey && this.core.settings.piUrl); }
   status() {
     const s = this.core.settings;
-    return { url: s.piUrl, status: !this.paired ? 'none' : this.ok ? 'ok' : this.core.follower ? 'connecting' : 'down', version: this.version };
+    return { url: s.piUrl, near: this.near, status: !this.paired ? (this.near ? 'nearby' : 'none') : this.ok ? 'ok' : this.core.follower ? 'connecting' : 'down', version: this.version };
   }
 
   start() {
@@ -54,8 +56,24 @@ class PiLink {
 
   async run() {
     if (this.stopped) return;
-    if (this.paired) await this.sync();
+    if (this.paired) await this.sync(); else await this.nearby();
     if (!this.stopped) this.timer = this.core.timers.setTimeout(() => this.run(), this.core.settings.pollSec * 1000);
+  }
+
+  // Passer en Pi alt på maskinen, uten at denne PC-en er koblet til den? Da holder PC-en seg unna
+  // pluggen og telefonsiden, så de to ikke skriver over hverandre. Sjekkes høyst én gang i minuttet.
+  async nearby() {
+    if (this.paired) return null;
+    const t = this.core.now();
+    if (this.nearAt && t - this.nearAt < 60000) return this.near;
+    this.nearAt = t;
+    const url = await dev.plugNoteGet(this.core.settings.shellyIp, NOTE_KEY);
+    let near = null;
+    if (isAddress(url)) {
+      try { const r = await dev.request(`${url}/api/hello`, { timeout: 4000 }); if (r.json && r.json.app === 'vask' && r.json.ready) near = url; } catch (_) { /* av */ }
+    }
+    if (near !== this.near) { this.near = near; this.core.scriptStatus = 'unknown'; this.core.emitState(); }
+    return near;
   }
 
   async call(path, { method = 'GET', body } = {}) {
@@ -166,6 +184,8 @@ class PiLink {
       const key = crypto.randomBytes(24).toString('hex');
       const r = await dev.request(`${url}/api/pair`, { method: 'POST', timeout: 15000, body: { key, settings: core.sharedSettings(), history: core.history, wash: core.washSnapshot() } });
       if (r.status !== 200) return { ok: false, error: (r.json && r.json.error) || `Pi-en svarte ${r.status}` };
+      if (r.json.settings) core.adoptSettings(r.json.settings, { force: true }); // Pi-en var satt opp fra før, og bestemmer
+      this.near = null;
       Object.assign(s, { piUrl: url, piKey: key });
       core.saveSettings();
       this.trusted = null; this.ok = false; this.led = false; this.sentHistory = true;
@@ -176,15 +196,16 @@ class PiLink {
     } catch (_) { return { ok: false, error: 'Får ikke kontakt med Raspberry Pi-en' }; }
   }
 
-  // Kobler fra, og ber Pi-en slutte, så ikke begge gjør jobben hver for seg
+  // Kobler fra. Pi-en fortsetter alene, og PC-en holder seg unna så lenge den er på.
   async unpair() {
     let told = true;
     try { await this.call('/api/unpair', { method: 'POST', body: {} }); } catch (_) { told = false; }
     Object.assign(this.core.settings, { piUrl: '', piKey: '' });
     this.core.saveSettings();
     this.ok = false; this.trusted = null; this.version = null;
-    this.core.follower = false;
+    this.core.follower = false; this.nearAt = 0;
     this.core.scriptStatus = this.core.settings.plugAlerts ? 'unknown' : 'off';
+    await this.nearby();
     this.core.emitState();
     return { ok: true, told };
   }

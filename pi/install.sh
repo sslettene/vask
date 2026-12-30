@@ -70,5 +70,5 @@ systemctl restart vask
 
 echo
 echo "Vask $VERSION er installert og starter av seg selv."
-echo "Åpne Vask på PC-en, trykk tannhjulet og velg Koble til under Raspberry Pi."
+echo "Åpne http://$(hostname -I | cut -d" " -f1):$PORT/ i nettleseren for å sette opp."
 echo "Se hva som skjer: journalctl -u vask -f"

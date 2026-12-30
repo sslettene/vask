@@ -33,7 +33,7 @@ function readAsar(buf) {
 
 class PiUpdater {
   constructor({ appDir, version, idle, restart, log = console.log, manifestUrl = MANIFEST_URL }) {
-    Object.assign(this, { appDir, version, idle, restart, log, manifestUrl, ready: false });
+    Object.assign(this, { appDir, version, idle, restart, log, manifestUrl, ready: false, error: null, checkedAt: null });
   }
   file() { return path.join(this.appDir, 'current.json'); }
   read() { return JSON.parse(fs.readFileSync(this.file(), 'utf8')); }
@@ -58,17 +58,18 @@ class PiUpdater {
   }
 
   async check() {
-    if (this.ready) return;
+    if (this.ready || !this.appDir) return;
     try {
+      this.error = null;
       const m = await (await this.get(`${this.manifestUrl}?t=${Date.now()}`)).json();
+      this.checkedAt = Date.now();
       if (!/^\d+\.\d+\.\d+$/.test(m.version) || !newer(m.version, this.version) || (this.read().bad || []).includes(m.version)) return;
       const buf = Buffer.from(await (await this.get(m.asarUrl)).arrayBuffer());
       if (crypto.createHash('sha256').update(buf).digest('hex') !== m.sha256) throw new Error('Filen ble ikke lastet ned riktig');
       this.unpack(buf, m.version);
       this.ready = m.version;
-      this.log(`Versjon ${m.version} er klar, og tas i bruk når ingen vask går`);
-      this.apply();
-    } catch (e) { this.log('Oppdatering: ' + e.message); }
+      this.log(`Versjon ${m.version} er klar, og tas i bruk når ingen vask går`); // se apply(), hvert minutt
+    } catch (e) { this.error = e.message; this.log('Oppdatering: ' + e.message); }
   }
   async get(url) {
     const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(120000) });

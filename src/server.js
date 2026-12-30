@@ -8,7 +8,7 @@ const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { Core } = require('./core');
+const { Core, SHARED_KEYS, randomTopic } = require('./core');
 const dev = require('./devices');
 const { NOTE_KEY, proof } = require('./link');
 const { COMMON, OTHER, SPINS } = require('./programs');
@@ -24,7 +24,7 @@ const same = (a, b) => {
 // Bare adresser på hjemmenettet. Hindrer at en fremmed nettside lurer nettleseren til å styre Pi-en.
 function homeHost(host) {
   const name = String(host || '').replace(/:\d+$/, '').toLowerCase();
-  return name === 'localhost' || net.isIPv4(name) || /^[a-z0-9-]+(\.local|\.lan|\.home)?$/.test(name);
+  return name === 'localhost' || net.isIPv4(name) || /^[a-z0-9-]+(\.local|\.lan|\.home)?$/.test(name) || /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(name);
 }
 
 function readBody(req) {
@@ -33,6 +33,31 @@ function readBody(req) {
     req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Error('For stor')); req.destroy(); } else parts.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch (_) { reject(new Error('Ikke gyldig JSON')); } });
     req.on('error', reject);
+  });
+}
+
+// Dashbordet er det samme skjermbildet som i PC-appen (renderer/). web.js lar det snakke med Pi-en.
+function loadPages() {
+  const dir = path.join(__dirname, 'renderer');
+  const types = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2' };
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace('<script src="app.js">', '<script src="web.js"></script>\n<script src="app.js">');
+  const out = { '/': { type: 'text/html; charset=utf-8', body: Buffer.from(html) } };
+  for (const f of ['app.js', 'style.css', ...fs.readdirSync(path.join(dir, 'fonts')).map((x) => `fonts/${x}`)]) out[`/${f}`] = { type: types[path.extname(f)], body: fs.readFileSync(path.join(dir, f)) };
+  out['/web.js'] = { type: types['.js'], body: fs.readFileSync(path.join(__dirname, 'pi', 'web.js')) };
+  return out;
+}
+
+// En historikkfil fra PC-en. Tar bare med det vi kjenner, så en rar fil ikke ødelegger noe.
+function cleanHistory(list) {
+  if (!Array.isArray(list)) throw new Error('Dette er ikke en historikkfil fra Vask');
+  const num = (x) => Number.isFinite(x) && x >= 0;
+  return list.filter((w) => w && ['startedAt', 'finishedAt', 'durationMin', 'energyWh'].every((k) => num(w[k])) && w.finishedAt > w.startedAt).slice(0, 2000).map((w) => {
+    const o = { startedAt: w.startedAt, finishedAt: w.finishedAt, durationMin: w.durationMin, energyWh: w.energyWh, nightWh: num(w.nightWh) ? w.nightWh : 0 };
+    for (const k of ['program', 'spin', 'guess']) o[k] = typeof w[k] === 'string' ? w[k].slice(0, 40) : null;
+    if (Array.isArray(w.profile)) o.profile = w.profile.slice(0, 1440).map((x) => (num(x) ? x : 0));
+    if (w.cost && ['power', 'grid', 'water', 'soap', 'liters', 'total'].every((k) => num(w.cost[k]))) o.cost = w.cost;
+    if (w.uncertain) o.uncertain = true;
+    return o;
   });
 }
 
@@ -53,21 +78,23 @@ class PiServer {
     this.log = log;
     this.port = port;
     this.core = new Core(dataDir, { ...coreOptions, role: 'pi' });
-    if (shellyIp && !this.paired) this.core.settings.shellyIp = shellyIp;
+    if (shellyIp && !this.ready) this.core.settings.shellyIp = shellyIp;
     this.core.on('log', (m) => this.log(m));
-    this.page = fs.readFileSync(path.join(__dirname, 'pi', 'index.html'));
+    this.pages = loadPages();
+    this.updater = null;
     this.server = http.createServer((req, res) => this.handle(req, res).catch((e) => this.send(res, 400, { error: e.message })));
     this.noteTimer = null;
   }
   get paired() { return !!this.core.settings.piKey; }
+  get ready() { return !!this.core.settings.ntfyTopic && (this.paired || !!this.core.settings._standalone); }
 
   async start() {
     await new Promise((resolve, reject) => { this.server.once('error', reject); this.server.listen(this.port, resolve); });
     this.port = this.server.address().port;
     await this.announce();
     this.noteTimer = setInterval(() => this.announce(), 10 * 60000);
-    if (this.paired) this.core.start();
-    this.log(this.paired ? 'Vask følger med på vaskemaskinen' : 'Venter på å bli koblet til fra PC-en (tannhjulet → Raspberry Pi)');
+    if (this.ready) this.core.start();
+    this.log(this.ready ? 'Vask følger med på vaskemaskinen' : 'Venter på å bli satt opp. Åpne ' + (this.core.pageUrl || `http://<adressen til Pi-en>:${this.port}/`) + ' i nettleseren');
   }
   stop() { clearInterval(this.noteTimer); this.core.stop(); this.server.close(); this.server.closeAllConnections(); }
 
@@ -88,15 +115,55 @@ class PiServer {
     res.end(JSON.stringify(obj));
   }
 
-  // Det siden på hjemmenettet får se. Ingen koder eller nøkler her.
-  publicState() {
+  // Det dashbordet i nettleseren får se. Nøkkelen til Hue og koblingen til PC-en sendes aldri ut.
+  dashState() {
     const s = this.core.getState();
-    return {
-      paired: this.paired, version: VERSION, now: s.now, state: s.state, online: s.online, power: s.power,
-      startedAt: s.startedAt, finishedAt: s.finishedAt, estimate: s.estimate, program: s.program, spin: s.spin,
-      programs: s.programs, spins: SPINS, lastProgram: s.lastProgram, stats: { month: s.stats.month, avg: s.stats.avg },
-      history: s.history.slice(0, 3).map((w) => ({ finishedAt: w.finishedAt, durationMin: w.durationMin, program: w.program || w.guess || null, kr: w.cost.total })),
-    };
+    return { ...s, web: true, ready: this.ready, version: VERSION, update: this.updateState(),
+      settings: { ...this.publicSettings(), hueKey: s.settings.hueKey ? 'satt' : '', pc: false } };
+  }
+  publicSettings() { return Object.fromEntries(SHARED_KEYS.map((k) => [k, this.core.settings[k]])); }
+  updateState() {
+    const u = this.updater;
+    if (!u) return { status: 'idle', current: VERSION };
+    return { status: u.ready ? 'waiting' : u.error ? 'error' : u.checkedAt ? 'uptodate' : 'idle', current: VERSION, latest: u.ready || null, error: u.error, checkedAt: u.checkedAt };
+  }
+
+  // Innstillinger endret i nettleseren
+  saveFromWeb(patch) {
+    const p = {};
+    for (const [k, v] of Object.entries(patch || {})) if (SHARED_KEYS.includes(k) && !['hueKey', 'ntfyTopic', 'ntfyServer'].includes(k) && String(v) !== String(this.core.settings[k])) p[k] = v;
+    for (const k of ['hueIp', 'shellyIp']) if (p[k] !== undefined && !/^[a-z0-9.-]+$/i.test(String(p[k]).trim())) throw new Error('Adressen ser ikke riktig ut');
+    // Hue-nøkkelen gis bare til broen den hører til. Ny adresse krever et nytt trykk på knappen.
+    if (p.hueIp !== undefined) p.hueKey = '';
+    if (Object.keys(p).length) this.core.updateSettings(p);
+    if (p.shellyIp) this.announce();
+  }
+
+  async setup({ from, topic }) {
+    const core = this.core;
+    let note = '';
+    if (this.ready) throw new Error('Vask er alt satt opp');
+    if (from === 'plug') note = await core.importFromPlug();
+    else if (from === 'new') {
+      const t = String(topic || '').trim() || randomTopic();
+      if (!/^[A-Za-z0-9_-]{6,64}$/.test(t)) throw new Error('Koden kan bare ha bokstaver, tall og strek');
+      core.updateSettings({ ntfyTopic: t });
+    } else throw new Error('Ukjent valg');
+    core.settings._standalone = true;
+    core.saveSettings();
+    core.start();
+    this.log('Vask er satt opp fra nettleseren');
+    return { ok: true, note };
+  }
+
+  // Knappene i dashbordet
+  async action({ what }) {
+    const c = this.core;
+    const can = { 'hue-pair': () => c.pairHue(), 'hue-rooms': () => c.hueRooms(), 'test-blink': () => c.testBlink(), 'test-phone': () => c.testPhone(),
+      'test-plug': () => c.testPlug(), 'send-link': () => c.sendPhoneLink(), 'plug-status': () => c.plugStatus(),
+      'update-check': async () => { if (this.updater) await this.updater.check(); return this.updateState(); } };
+    if (!Object.hasOwn(can, what)) throw new Error('Ukjent knapp');
+    return can[what]();
   }
 
   async handle(req, res) {
@@ -106,15 +173,20 @@ class PiServer {
     const known = this.paired && same(req.headers['x-vask-key'], core.settings.piKey);
 
     if (req.method === 'GET') {
-      if (u.pathname === '/') {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'DENY' });
-        return res.end(this.page);
+      if (Object.hasOwn(this.pages, u.pathname)) {
+        const f = this.pages[u.pathname];
+        res.writeHead(200, { 'Content-Type': f.type, 'Cache-Control': 'no-cache', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(f.body);
       }
       if (u.pathname === '/api/hello') {
         const n = u.searchParams.get('n');
-        return this.send(res, 200, { app: 'vask', version: VERSION, paired: this.paired, online: core.monitor.online, proof: this.paired && n ? proof(core.settings.piKey, n) : undefined });
+        return this.send(res, 200, { app: 'vask', version: VERSION, paired: this.paired, ready: this.ready, online: core.monitor.online, proof: this.paired && n ? proof(core.settings.piKey, n) : undefined });
       }
-      if (u.pathname === '/api/status') return this.send(res, 200, this.publicState());
+      if (u.pathname === '/api/dash') return this.send(res, 200, this.dashState());
+      if (u.pathname === '/api/setup') {
+        const c = this.ready ? null : await core.findOnPlug().catch(() => null);
+        return this.send(res, 200, { ready: this.ready, online: !!await myAddress(core.settings.shellyIp), shellyIp: core.settings.shellyIp, found: c ? { hue: !!c.hueKey, phone: !!c.phone } : null });
+      }
       if (u.pathname === '/api/sync') {
         if (!known) return this.send(res, 401, { error: 'Feil nøkkel' });
         return this.send(res, 200, core.syncState(Number(u.searchParams.get('since')) || 0, u.searchParams.get('rev') || ''));
@@ -130,18 +202,30 @@ class PiServer {
     if (u.pathname === '/api/pair') {
       if (this.paired) return this.send(res, 409, { error: 'Pi-en er alt koblet til en PC' });
       if (!/^[0-9a-f]{48}$/.test(b.key || '') || !b.settings || !b.settings.ntfyTopic) return this.send(res, 400, { error: 'Mangler innstillinger' });
-      core.adoptSettings(b.settings, { force: true });
+      const had = this.ready;
+      if (!had) core.adoptSettings(b.settings, { force: true });
+      else if (!core.settings.hueKey && typeof b.settings.hueKey === 'string' && b.settings.hueKey) core.updateSettings({ hueIp: b.settings.hueIp, hueKey: b.settings.hueKey, hueRoom: b.settings.hueRoom });
       core.settings.piKey = b.key;
+      core.settings._standalone = true;
       core.saveSettings();
       core.takeOver({ wash: b.wash, history: b.history });
-      core.start();
+      if (!had) core.start();
       this.announce();
       this.log(`Koblet til PC-en, ${core.history.length} vasker i historikken`);
-      return this.send(res, 200, { ok: true });
+      return this.send(res, 200, { ok: true, settings: had ? core.sharedSettings() : undefined });
     }
-    if (!this.paired) return this.send(res, 409, { error: 'Pi-en er ikke koblet til en PC ennå' });
-
-    // Disse kan alle på hjemmenettet bruke, så dere slipper innlogging på telefonen
+    // Alt dette kan alle på hjemmenettet bruke, så dere slipper innlogging
+    if (u.pathname === '/api/setup') return this.send(res, 200, await this.setup(b));
+    if (u.pathname === '/api/plug-address' && !this.ready) { this.saveFromWeb({ shellyIp: b.shellyIp }); await this.announce(); return this.send(res, 200, { ok: true }); }
+    if (!this.ready) return this.send(res, 409, { error: 'Vask er ikke satt opp ennå' });
+    if (u.pathname === '/api/web-settings') { this.saveFromWeb(b.patch); return this.send(res, 200, { ok: true }); }
+    if (u.pathname === '/api/do') return this.send(res, 200, await this.action(b));
+    if (u.pathname === '/api/history') {
+      const before = core.history.length;
+      core.mergeHistory(cleanHistory(b.history));
+      core.emitState();
+      return this.send(res, 200, { ok: true, added: core.history.length - before });
+    }
     if (u.pathname === '/api/program') {
       const names = [...COMMON, ...OTHER].map((p) => p[0]);
       if (b.program && !names.includes(b.program)) return this.send(res, 400, { error: 'Ukjent program' });
@@ -160,7 +244,7 @@ class PiServer {
     }
     if (u.pathname === '/api/sync-plug') return this.send(res, 200, await core.syncScript(true));
     if (u.pathname === '/api/unpair') {
-      core.stop();
+      core.settings._standalone = true; // Pi-en fortsetter alene
       core.settings.piKey = '';
       core.saveSettings();
       this.log('Koblet fra PC-en');
@@ -181,8 +265,9 @@ async function main() {
   const srv = new PiServer({ dataDir, port: Number(process.env.VASK_PORT) || 8787, shellyIp: process.env.VASK_SHELLY });
   await srv.start();
   const { PiUpdater } = require('./pi/update');
-  new PiUpdater({ appDir: process.env.VASK_APP, version: VERSION, idle: () => srv.core.monitor.state === 'idle', log: srv.log, restart: () => { srv.stop(); process.exit(0); } }).start();
-  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { if (srv.paired && srv.core.monitor.state !== 'idle') srv.core.saveWash(); srv.stop(); process.exit(0); });
+  srv.updater = new PiUpdater({ appDir: process.env.VASK_APP, version: VERSION, idle: () => srv.core.monitor.state === 'idle', log: srv.log, restart: () => { srv.stop(); process.exit(0); } });
+  srv.updater.start();
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { if (srv.ready && srv.core.monitor.state !== 'idle') srv.core.saveWash(); srv.stop(); process.exit(0); });
 }
 
 module.exports = { PiServer, homeHost, main };

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const EventEmitter = require('events');
 const { WashMonitor } = require('./monitor');
 const dev = require('./devices');
-const { buildScript, scriptTag, SCRIPT_NAME, SCRIPT_VERSION, TEXT } = require('./plugscript');
+const { buildScript, scriptTag, SCRIPT_NAME, SCRIPT_VERSION, TEXT, readConfig } = require('./plugscript');
 const { washCost, tariffAt } = require('./prices');
 const { COMMON, OTHER, SPINS, estimate } = require('./programs');
 
@@ -170,6 +170,7 @@ class Core extends EventEmitter {
   // Sørger for at programmet på pluggen er installert, oppdatert og kjører
   async syncScript(force = false) {
     if (this.follower) return force ? this.link.command('/api/sync-plug') : { ok: true }; // Pi-en passer på pluggen
+    if (this.link && await this.link.nearby()) { this.scriptStatus = 'ok'; return { ok: true }; } // en Pi vi ikke er koblet til, gjør jobben
     if (this.syncing) return this.syncing;
     this.syncing = (async () => {
       const s = this.settings;
@@ -288,6 +289,9 @@ class Core extends EventEmitter {
     const m = this.monitor;
     // Et langt hull i målingene (strømbrudd, PC i dvale) gjør at vi ikke vet hvor lenge vasken varte
     if (p !== null) {
+      // Går maskinen alt når vi begynner å måle, vet vi ikke når vasken startet
+      if (!this.seenAt) this.joinedLate = m.state === 'idle' && p >= this.settings.startW;
+      else if (m.state === 'idle' && p < this.settings.startW) this.joinedLate = false;
       if (m.state === 'running' && this.seenAt && t - this.seenAt > 10 * 60000) this.uncertain = true;
       this.seenAt = t;
     }
@@ -332,7 +336,7 @@ class Core extends EventEmitter {
 
   postStatus(extra = {}) {
     const s = this.settings;
-    if (!s.ntfyTopic || this.follower) return;
+    if (!s.ntfyTopic || this.follower || (this.link && this.link.near)) return;
     const m = this.monitor;
     const est = this.estimateNow();
     this.lastSent = est ? { total: est.totalMin, program: est.program } : null;
@@ -378,7 +382,7 @@ class Core extends EventEmitter {
   }
 
   onChange(ev) {
-    if (ev.type === 'started') { this.uncertain = false; this.curProfile = []; this.curProgram = null; this.curSpin = null; }
+    if (ev.type === 'started') { this.uncertain = !!this.joinedLate; this.joinedLate = false; this.curProfile = []; this.curProgram = null; this.curSpin = null; }
     if (ev.type === 'finished') {
       ev.wash.cost = washCost(ev.wash, this.settings); // lagres, så nye priser ikke endrer gamle vasker
       ev.wash.profile = this.curProfile.slice();
@@ -423,7 +427,7 @@ class Core extends EventEmitter {
   }
 
   // En PC som er koblet til en Pi, lar Pi-en få prøve først
-  headStart() { return this.role === 'pc' && this.settings.piKey ? 60000 : 0; }
+  headStart() { return this.role === 'pc' && (this.settings.piKey || (this.link && this.link.near)) ? 60000 : 0; }
 
   // Sender til telefonen, men bare hvis varselet ikke alt er kommet fra pluggen, Pi-en eller PC-en
   async phoneOnce(title, body, since) {
@@ -499,6 +503,33 @@ class Core extends EventEmitter {
       this.saveHistory();
     }
     return changed;
+  }
+
+  // Pi uten PC: hent oppsettet fra programmet som alt ligger på pluggen
+  async findOnPlug() {
+    return readConfig(await dev.readScript(this.settings.shellyIp, SCRIPT_NAME));
+  }
+  async importFromPlug() {
+    const c = await this.findOnPlug();
+    if (!c) throw new Error('Fant ikke noe oppsett på pluggen');
+    if (c.hueKey && c._hueLights.length) {
+      // Pluggen kjenner lampene, men ikke rommet. Finn rommet som har de samme lampene.
+      try {
+        const has = async (room) => (await dev.hueLights(c.hueIp, c.hueKey, room)).map((l) => l.id);
+        const same = (ids) => ids.length === c._hueLights.length && ids.every((id) => c._hueLights.includes(id));
+        let found = null;
+        for (const r of await dev.hueRooms(c.hueIp, c.hueKey)) if (same(await has(r.id))) { found = r.id; break; }
+        if (found === null && !same(await has(''))) throw new Error('ukjent rom');
+        c.hueRoom = found || '';
+      } catch (e) {
+        if (e.message !== 'ukjent rom') throw new Error('Får ikke kontakt med Hue-broen, så jeg vet ikke hvilke lamper som skal blinke. Prøv igjen.');
+        c.hue = false; // heller ingen blink enn feil lamper
+        c.note = 'Fant ikke rommet lampene står i. Velg lys under tannhjulet, og slå på Hue.';
+      }
+    }
+    const note = c.note; delete c.note;
+    this.adoptSettings({ ...c, _sharedAt: this.now() }, { force: true });
+    return note || '';
   }
 
   washSnapshot() {
